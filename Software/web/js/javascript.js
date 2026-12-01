@@ -1,0 +1,409 @@
+
+// få adgang til alle husene
+const houses = document.querySelectorAll(".house");
+
+// House index
+const houseIndexControls = document.querySelectorAll(".house-index-controls button");
+const houseIndexDisplay = document.getElementById("houseIndex");
+
+// Send knap
+const sendButton = document.getElementById("send-btn");
+
+//Routing Knapper
+const manualButton      = document.getElementById("manuel-btn");
+const automatiskButton  = document.getElementById("auto-btn");
+const terminalButton    = document.getElementById("terminal-btn");
+
+// ArmKontrol knapper
+const RotationP = document.getElementById("løftArm-btn");
+const RotationN = document.getElementById("sænkArm-btn");
+const LukArm    = document.getElementById("lukArm-btn");
+const OopenArm  = document.getElementById("åbenArm-btn");
+const RystContainer = document.getElementById("rystContainer-btn");
+
+// clear knap
+const clearbutton  = document.getElementById("clear-btn");
+
+// popup knap
+const LukPopup = document.getElementById("popup-btn");
+
+
+
+//Internal Data
+let houseStatus = [0, 0, 0, 0, 0];
+let houseIndex = -1;
+let polling_interval = 1000;
+
+
+//Config
+let TerminalSize = 40;
+
+
+//Terminal Linjer
+const terminallinjer = [];
+let latestTerminalLine = null;
+
+
+function resetHouseStatus()
+{
+    for (let i = 0; i < houses.length; i++)
+    {
+        houseStatus[i] = 0;
+        const status = houses[i].querySelector(".status");
+        status.className = "status gray";
+    };
+}
+
+
+//Send kommand
+function sendCommand(endpoint, command)
+{
+    fetch(endpoint, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            command: command
+        })
+    });
+}
+
+function setRFID(chipId)
+{
+    const rfid = document.getElementById("rfidText");
+
+    if (!rfid)
+        return;
+
+    rfid.textContent = "Chip ID: " + chipId;
+}
+
+function setHouseIndex(houseIndexNR)
+{
+    const houseindex_ = document.getElementById("houseIndex");
+
+    if (!houseindex_)
+        return;
+
+    houseindex_.textContent = String.valueOf(houseIndexNR);
+}
+
+
+
+function setAfstand(cm)
+{
+    const text = document.getElementById("afstandText");
+    const bar = document.getElementById("afstandBar");
+
+    if (!text || !bar)
+        return;
+
+    const distance = Number(cm);
+    if (!Number.isFinite(distance))
+        return;
+
+    text.textContent = distance + " cm";
+    bar.style.width = `${Math.min(Math.max(distance, 0), 100)}%`;
+
+}
+
+function setIR(sensorId, active)
+{
+    const sensor = document.getElementById(sensorId);
+
+    if (!sensor)
+        return;
+
+    if (active)
+    {
+        sensor.classList.remove("red");
+        sensor.classList.add("green");
+    }
+    else
+    {
+        sensor.classList.remove("green");
+        sensor.classList.add("red");
+    }
+}
+
+function addTerminalLine(text) {
+    terminallinjer.push(text);
+
+    if (terminallinjer.length > TerminalSize) {
+        terminallinjer.shift(); // fjern ældste linje
+    }
+    
+    document.getElementById("terminal-output").textContent =
+        terminallinjer.join("\n");
+}
+
+function clearTerminal() {
+    terminallinjer.length = 0;
+    document.getElementById("terminal-output").textContent = "Terminal Klar";
+}
+
+const popup = document.querySelector(".popup");
+
+
+//Sender status til main ved klik på send knappen
+if (sendButton) {
+    // Send-knappen findes kun på dashboard-siden.
+    sendButton.addEventListener("click", function () {    
+        const popuptxt = document.getElementById("popupTXT");
+        const hsStatus = houseStatus.join(" ");       
+        popuptxt.textContent = "ruten er: " + hsStatus;
+        popup.classList.remove("hide");
+        popup.classList.add("show");
+        resetHouseStatus();
+        fetch("/sendRoute", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                command: "sendRoute",
+                houses: houseStatus
+            })
+        });
+    });
+}
+
+//Registrer klik på manuel knappen
+if (manualButton) {
+    // Skifter til manuel-siden, når knappen findes.
+    manualButton.addEventListener("click", function () {
+        window.location.href = "/manuel/";
+    });
+}
+
+//Registrer klik på manuel knappen
+if (terminalButton) {
+    // Skifter til manuel-siden, når knappen findes.
+    terminalButton.addEventListener("click", function () {
+        window.location.href = "/terminal/";
+    });
+}
+
+//Registrer klik på automatisk knappen
+if (automatiskButton) {
+    // Skifter til automatisk-siden, når knappen findes.
+    automatiskButton.addEventListener("click", function () {
+        window.location.href = "/";
+    });
+}
+
+//registrer klik på clear knappen på terminalen
+if (clearbutton)
+{
+    clearbutton.addEventListener("click", function ()
+    {
+        clearTerminal();
+    });
+}
+
+// kommandoer til arm kontrol knapperne
+if (OopenArm)
+{
+    OopenArm.addEventListener("click", function ()
+    {
+        sendCommand("/Aabenarm", "Oopenarmene");
+    });
+}
+
+if (RotationN)
+{
+    RotationN.addEventListener("click", function ()
+    {
+        sendCommand("/NegativRotation", "RotationN");
+    });
+}
+
+if (RotationP)
+{
+    RotationP.addEventListener("click", function ()
+    {
+        sendCommand("/PositivRotation", "RotationP");
+    });
+}
+
+if (RystContainer)
+{
+    RystContainer.addEventListener("click", function ()
+    {
+        sendCommand("/rystcontainer", "rystContainer");
+    });
+}
+
+if (LukArm)
+{
+    LukArm.addEventListener("click", function ()
+    {
+        sendCommand("/Lukarm", "Lukarmene");
+    });
+}
+
+if (LukPopup)
+{
+    LukPopup.addEventListener("click", function ()
+    {
+        popup.classList.remove("show");
+        popup.classList.add("hide");
+    });
+}
+
+
+// flip status ved klik samt hus status opdatering
+for (let i = 0; i < houses.length; i++)
+{
+    houses[i].addEventListener("click", function ()
+    {
+        const status = houses[i].querySelector(".status");
+        if (houseStatus[i] == 0)
+        {
+            houseStatus[i] = 1;
+            status.className = "status green";
+        }
+        else
+        {
+            houseStatus[i] = 0;
+            status.className = "status gray";
+        }
+    });
+}
+
+
+// House Index Controls
+if (houseIndexControls.length >= 2 && houseIndexDisplay) {
+    houseIndexControls[0].addEventListener("click", function () {
+        houseIndex = Math.max(-1, houseIndex - 1);
+        houseIndexDisplay.textContent = houseIndex + 1;
+    });
+
+    houseIndexControls[1].addEventListener("click", function () {
+        houseIndex = Math.min(3, houseIndex + 1);
+        houseIndexDisplay.textContent = houseIndex + 1;
+    });
+}
+
+
+if (window.location.pathname === "/manuel/")
+{
+    enableKeyboardDriving();
+    enableUpdateSensor();
+}
+else if (window.location.pathname === "/terminal/")
+{
+    enableUpdateSensor();
+}
+
+
+
+
+
+//Polling New Data
+function enableUpdateSensor()
+{
+setInterval(updateSensors, polling_interval);
+
+function updateSensors()
+{
+fetch("/sensorData")
+    .then(response => response.json())
+    .then(data =>
+    {
+        setIR("leftIR", data.IRStatus & (1 << 2));
+        setIR("centerIR", data.IRStatus & (1 << 1));
+        setIR("rightIR", data.IRStatus & (1 << 0));
+        if (data.terminalLinje !== latestTerminalLine) {
+            addTerminalLine(data.terminalLinje);
+            latestTerminalLine = data.terminalLinje;
+        }
+        setAfstand(data.afstand);
+        setRFID(data.rfid);
+        setHouseIndex(data.houseindex_);
+    })   
+}
+}
+
+
+
+
+function enableKeyboardDriving()
+{
+    const keys =
+    {
+        w: false,
+        a: false,
+        s: false,
+        d: false
+    };
+
+    let lastCommand = "";
+
+    //https://www.w3schools.com/js/js_events_keyboard.asp
+
+    document.addEventListener("keydown", function(event)
+    {
+        const key = event.key.toLowerCase();
+
+        if(key in keys)
+        {
+            keys[key] = true;
+            updateMovement();
+        }
+    });
+
+    document.addEventListener("keyup", function(event)
+    {
+        const key = event.key.toLowerCase();
+
+        if(key in keys)
+        {
+            keys[key] = false;
+            updateMovement();
+        }
+    });
+
+    function updateMovement()
+    {
+        let command = "stop";
+
+        if(keys.w && keys.d)
+            command = "forward_right";
+
+        else if(keys.w && keys.a)
+            command = "forward_left";
+
+        else if(keys.s && keys.d)
+            command = "backward_right";
+
+        else if(keys.s && keys.a)
+            command = "backward_left";
+
+        else if(keys.w)
+            command = "forward";
+
+        else if(keys.s)
+            command = "backward";
+
+        else if(keys.a)
+            command = "left";
+
+        else if(keys.d)
+            command = "right";
+
+        sendDriveCommand(command);
+    }
+
+    function sendDriveCommand(command)
+    {
+        if(command === lastCommand)
+            return;
+
+        lastCommand = command;
+        
+        sendCommand("/drive", command);
+    }
+
+}

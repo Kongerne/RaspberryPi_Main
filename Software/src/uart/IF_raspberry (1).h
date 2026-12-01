@@ -1,0 +1,118 @@
+#ifndef IF_RASPBERRY_H
+#define IF_RASPBERRY_H
+
+#include <iostream>
+#include <stdint.h>
+#include <vector>
+#include <unistd.h> // Kræves for close() funktionen
+#include <fcntl.h>     // open(), O_RDWR, O_NOCTTY
+#include <termios.h>   // termios, cfmakeraw, B9600 osv.
+#include <cstdio>      // perror()
+
+
+static const uint8_t START_BYTE = 0xAA;   // bruges i send og receive
+
+// System-ID'er (øverste nibble i CMD-bytet). Skal være ens på ATmega og Pi.
+// system-ID = hvilket delsystem beskeden handler om.
+// ATmega -> Pi: 0x40 = sensordata, 0x50 = status, 0x60 = RFID, 0x00 = fejl
+enum SystemId : uint8_t {
+    SYS_ERROR   = 0x00,
+    SYS_DRIVE   = 0x10,
+    SYS_ARM     = 0x20,
+    SYS_GRIPPER = 0x30,
+    SYS_SENSOR  = 0x40,
+    SYS_SYSTEM  = 0x50,
+    SYS_RFID    = 0x60
+};
+
+//Dataopacket struct til at holde modtagne pakker. Indeholder system, subCmd, længde og data.
+struct Packet {
+    uint8_t system;
+    uint8_t subCmd;
+    uint8_t len;
+    uint8_t data[16];
+};
+
+enum SubCmd : uint8_t {
+    // SYS_SENSOR
+    SUB_UL_DATA           = 0x01,   // eksisterende: data[0..1] = afstand i cm, MSB først
+    SUB_JUNCTION          = 0x02,   // eksisterende: data[0] != 0 betyder i kryds
+    SUB_UL_REQUEST        = 0x03,   // gammel: forespørgsel om ultralyd
+    SUB_UL_RESPONSE       = 0x04,   // gammel: svar, data[0..1] = afstand i cm
+    SUB_JUNCTION_REQUEST  = 0x05,   // gammel: forespørgsel om kryds
+    SUB_JUNCTION_RESPONSE = 0x06,   // gammel: svar, data[0] != 0 betyder i kryds
+
+    // SYS_RFID
+    SUB_RFID_UID          = 0x01,   // eksisterende: data = chip-UID
+    SUB_RFID_REQUEST      = 0x02,   // gammel: forespørgsel om RFID-chip
+
+    // SYS_ARM
+    SUB_COLLECTION_REQUEST = 0x01,  // gammel: start afhentning
+
+    // SYS_GRIPPER
+    SUB_PICKUP_REQUEST    = 0x01,   // gammel: saml op
+
+    // SYS_SYSTEM
+    SUB_STATUS            = 0x01,    // eksisterende: data[0] = CollectionStatus'
+    SUB_LOG               = 0x02
+};
+
+enum ErrorCode : uint8_t {       // SYS_ERROR: subCmd er selve fejlkoden
+    ERR_BAD_START  = 0x01,
+    ERR_BAD_LENGTH = 0x02,
+    ERR_CHECKSUM   = 0x03,
+    ERR_UNKNOWN_ID = 0x04,
+    ERR_TIMEOUT    = 0x05
+};
+
+enum class CollectionStatus : uint8_t {
+    IDLE = 0x00, 
+    IN_PROGRESS = 0x01, 
+    DONE = 0x02, 
+    FAILED = 0x03, 
+    UNKNOWN = 0xFF
+};
+
+class IF_raspberry {
+private:
+    int uartFileDescriptor;   // Fil-descriptor til Raspberry Pi seriel port
+
+    // Maksimal datalængde i en pakke. Skal være ens på ATmega og Pi.
+    static const uint8_t MAX_DATA_LENGTH = 16;
+
+    // write(uartFileDescriptor, &byte, 1); // Aktiveres når koden kører på Raspberry Pi
+    void writePhysicalBytePi(uint8_t byte);
+    // Læser én byte fra UART'en. Returnerer sand hvis en byte blev læst.
+    // Returnerer falsk ved timeout (se VTIME i openUart).
+    bool readPhysicalByte(uint8_t &byte);
+    // Til at beregne checksum som sum af alle bytes - Til sikkerhedstjek ved modtagelse.
+    uint8_t calculateChecksum(uint8_t cmd, uint8_t len, const uint8_t* dataPayload);
+
+public:
+    // Åbner og sætter UART'en op i rå tilstand (9600 baud, 8N1).
+    // Returnerer fil-descriptor, eller -1 ved fejl.
+    // Baudraten skal matche Serial.begin(...) på ATmega.
+    static int openUart(const char* device = "/dev/serial0");
+
+
+    // Fælles funktion til at samle og sende data via UART på Raspberry Pi
+    void sendDataPi(uint8_t system, uint8_t subCmd, const uint8_t* dataPayload, uint8_t len);
+    //Fællesfunktion til at modtage bytes
+    bool receiveDataPi(Packet &out);   // true hvis en gyldig pakke blev modtaget
+    //Til at håndtere modtagne pakker. Her er system-ID = hvilket delsystem beskeden handler om
+    void handlePacket(const Packet &p);
+
+    //Konstruktoer
+    explicit IF_raspberry(int fd)
+        : uartFileDescriptor(fd)
+    {}
+
+    //destruktor
+    ~IF_raspberry() {
+        if (uartFileDescriptor >= 0) {
+            close(uartFileDescriptor);
+        }
+    }
+};
+
+#endif 

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="da">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Affaldsbil UI</title>
+    <link rel="icon" type="image/png" href="/img/Icon.png">
+
+    <link rel="stylesheet" href="/css/style.css">
+
+    <script src="/js/javascript.js" defer></script>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <div class="topbar">
+            <h1>Affaldsbil Bruger Interface</h1>
+
+            <div class="online">
+                Online
+                <div class="online-dot"></div>
+            </div>
+            
+        </div>
+
+
+
+        
+        <div class="dashboard">
+
+            <div class="Terminal-box box">
+                <h2>Terminal</h2>
+
+                <pre id="terminal-output">Terminal klar... </pre>
+
+                <button id = "clear-btn" class="red-btn Terminal-btn">Ryd Terminal</button>
+               
+            </div>
+
+            <div class="arm-column">
+
+                <div class="box arm-box">
+
+                    <h2>Arm Kontrol</h2>
+
+                    <button id= "LA-btn"  class="green-btn">Luk armene</button>
+
+                    <button id= "OA-btn"  class="red-btn">Åben armene</button>
+
+                    <button id= "PR-btn"  class="blue-btn">Positiv Rotation</button>
+
+                    <button id= "NR-btn"  class="gray-btn">Negativ Rotation</button>
+
+                </div>
+
+                <div class="box house-index-box">
+                    <h3>Hus Index</h3>
+
+                    <div class="house-index-controls">
+                        <button id="Ind_left">◀</button>
+                        <div id="houseIndex">0</div>
+                        <button id="Ind_right">▶</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sensor-column">
+
+                <div class="box sensor-box">
+
+                    <h3>Afstands Sensor</h3>
+
+                    <p id="afstandText">20 cm</p>
+
+                    <div class="progress">
+                        <div id="afstandBar" class="progress-fill"></div>
+                    </div>
+
+                </div>
+
+                <div class="box sensor-line">
+                    <div id="leftIR" class="sensor-dot red"></div>
+                    <span>Venstre IR-Sensor</span>
+                </div>
+
+                <div class="box sensor-line">
+                    <div id="centerIR" class="sensor-dot red"></div>
+                    <span>Center IR-Sensor</span>
+                </div>
+
+                <div class="box sensor-line">
+                    <div id="rightIR" class="sensor-dot red"></div>
+                    <span>Højre IR-Sensor</span>
+                </div>
+
+                <div class="box sensor-box">
+                    <h3>RFID Læser</h3>
+
+                    <p id="rfidText">Chip ID: 0xAA</p>
+                </div>
+
+            </div>
+
+        </div>
+
+        <button id = "auto-btn" class = "btn manuel-btn">
+            ⚙ Automatisk
+        </button>
+
+    </div>
+
+</body>
+
+</html>

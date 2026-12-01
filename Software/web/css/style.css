@@ -1,0 +1,413 @@
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+/*      Basic     */
+
+body{
+    background:#0b1724;
+    color:white;
+}
+
+.container{
+    max-width:1200px;
+    margin:auto;
+    padding:30px;
+    user-select:none;
+}
+
+.topbar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:100px;
+}
+
+.bottom-buttons{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+}
+
+
+h1{
+    font-size:2.4rem;
+}
+h2{
+    margin-top:10px;
+    margin-left: 10px;
+    font-size:1.5rem;
+}
+h3{
+    margin-top:10px;
+    margin-left: 10px;
+    font-size:1rem;
+}
+p{
+    margin-top:5px;
+    margin-bottom:5px;
+    margin-left: 20px;
+    font-size:0.8rem;
+}
+
+.online{
+    display:flex;
+    gap:10px;
+    align-items:center;
+}
+
+.online-dot{
+    width:15px;
+    height:15px;
+    border-radius:50%;
+    background:#32cd32;
+}
+
+.box{
+    background:linear-gradient(180deg, #23364D 0%, #172433 100%);
+    border-radius:15px;
+    border:1px solid #1c3b5c;
+}
+
+/*      Knap Animation     */
+
+
+.house:active,
+.btn:active,.Terminal-btn:active,
+.arm-box button:active,
+.house-index-controls button:active{
+    transform:scale(0.95);
+    filter:brightness(0.8);
+}
+
+
+/*      Dashboard     */
+
+
+.houses{
+    display:flex;
+    gap:55px;
+    justify-content:center;
+    flex-wrap:wrap;
+}
+
+.house{
+    cursor:pointer;
+    width:130px;
+    height:140px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    user-select:none;
+}
+
+.house-icon img {
+    width: 50px;
+    height: 50px;
+    object-fit: contain;
+    font-size:42px;
+    margin-bottom:10px;
+}
+
+.status{
+    width:15px;
+    height:15px;
+    border-radius:50%;
+    margin-top:10px;
+}
+
+.gray{
+    background:linear-gradient(0deg, #4e4e4e 0%, #808080 100%);
+}
+
+.houses + .btn {
+    margin-top: 50px;
+}
+
+.btn{
+    border:none;
+    cursor:pointer;
+    color:white;
+    padding:18px 40px;
+    border-radius:12px;
+    font-size:20px;
+    display:block;
+    margin:30px auto;
+}
+
+.send-btn{
+    background:linear-gradient(180deg, #1170f5 0%, #0d3f85 100%);
+    padding:22px 75px;
+    font-size:24px;
+}
+
+.manuel-btn{
+    background:linear-gradient(180deg, #09131e 0%, #09131e 100%);
+    border:1px solid #1c3b5c;
+
+}
+
+
+/*      Manuel     */
+
+
+
+.dashboard {
+	display: flex;
+	gap: 30px;
+}
+
+.arm-column {
+    width: 360px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.arm-box {
+    width: 360px;
+    height: 380px;
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+}
+
+.Terminal-box {
+	width: 360px;
+	height: 480px;
+}
+.Terminal-box2 {
+    width: 1080px;
+	height: 540px;
+}
+
+#terminal-output {
+    height: 78%;
+    width: 95%;
+    margin-left: 2.5%;
+    margin-top: 10px;
+    overflow-y: auto;
+    background: #0a0f14;
+    color: #32cd32;
+    padding: 10px;
+    white-space: pre-wrap;
+    font-family: monospace;
+}
+
+.Terminal-btn {
+    margin-top: 10px;
+    width: 90%;
+    margin-left: 5%;
+    height: 40px;
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-size: 18px;
+    cursor: pointer;
+}
+
+.arm-box button {
+    width: 90%;
+    margin-left: 5%;
+    height: 40px;
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-size: 18px;
+    cursor: pointer;
+}
+
+.sensor-column {
+	width: 360px;
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+}
+
+
+.sensor-column .box {
+    min-height: 80px;
+}
+
+
+.green-btn {
+    background: #467d34;
+}
+
+.red-btn {
+    background: #7f4038;
+}
+
+.blue-btn {
+    background: #4d4e88;
+}
+
+.gray-btn {
+    background: #262424;
+}
+
+.yellow-btn {
+    background: #7f7f3a;
+}
+
+
+.progress {
+    width: 90%;
+    height: 20px;
+    margin-left: 10px;
+    background: #1c3559;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.progress-fill {
+    width: 20%;
+    height: 100%;
+    border-radius: 10px;
+    background: #335ba8;
+    transition: width 400ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .progress-fill {
+        transition: none;
+    }
+}
+
+.sensor-dot {
+    width: 25px;
+    height: 25px;
+    border-radius: 50%;
+    flex: 0 0 25px;
+}
+
+.sensor-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 15px;
+}
+
+.red {
+    background:linear-gradient(180deg, #a53c3c 0%, #530000 100%);
+}
+.green {
+    background: linear-gradient(180deg, #4caf50 0%, #256228 100%);
+}
+
+
+
+#houseIndex {
+    text-align: center;
+    font-size: 40px;
+}
+
+.house-index-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 15px;
+}
+
+.house-index-controls button {
+    width: 40px;
+    height: 40px;
+    border: none;
+    background: none;
+    color: white;
+    font-size: 24px;
+    cursor: pointer;
+}
+.popup {
+    width: 500px;
+    min-height: 250px;
+
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+
+    background: #2d2d2d;
+    color: white;
+
+    border-radius: 20px;
+    padding: 30px;
+
+    box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.4),
+        0 0 0 1px rgba(255,255,255,0.05);
+
+    text-align: center;
+    z-index: 1000;
+}
+
+.show {
+    visibility: visible;
+    -webkit-animation: fadeIn 1s;
+    animation: fadeIn 1s
+}
+.hide {
+    visibility: hidden;
+    -webkit-animation: fadeIn 1s;
+    animation: fadeIn 1s
+}
+
+.popuptext {
+    margin-top: 20px;
+}
+
+.popuptext h2 {
+    font-size: 32px;
+    margin-bottom: 15px;
+    font-weight: 600;
+}
+
+.popuptext p {
+    font-size: 18px;
+    color: #d0d0d0;
+    line-height: 1.5;
+}
+
+.close-btn {
+    margin-top: 35px;
+
+    width: 140px;
+    height: 50px;
+
+    border: none;
+    border-radius: 12px;
+
+    background: #4f8cff;
+    color: white;
+
+    font-size: 18px;
+    font-weight: 600;
+
+    cursor: pointer;
+
+}
+
+.close-btn:hover {
+    background: #6aa1ff;
+    transform: translateY(-2px);
+}
+
+.close-btn:active {
+    transform: translateY(0);
+}
+
+
+/* Add animation (fade in the popup) */
+@-webkit-keyframes fadeIn {
+  from {opacity: 0;}
+  to {opacity: 1;}
+}
+
+@keyframes fadeIn {
+  from {opacity: 0;}
+  to {opacity:1 ;}
+}

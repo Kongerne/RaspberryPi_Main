@@ -1,20 +1,19 @@
 #ifndef D_RUTE
 #define D_RUTE
 
-#include <stdint.h>
+#include <cstddef>
 #include <vector>
 
 class D_Route
 {
 private:
     std::vector<bool> pickUpLocations_;
-    int junctionCount_;
+    std::size_t junctionCount_ = 0;
 
 public:
-    D_Route(std::vector<bool> pickUpLocations);
-
-    void incrementJunctionCount();
-    int getCurrentJunction();
-    bool checkPickUpAtJunction();
+    explicit D_Route(std::vector<bool> pickUpLocations);
+    int getJunction() const;
+    int visitNextJunction();
+    bool isComplete() const;
 };
 #endif 

@@ -45,25 +45,8 @@ set(RESTINIO_DEP_EXPECTED_LITE "bundled")
 set(RESTINIO_EXPLICIT_CPPSTD "20")
 add_subdirectory("${EXTERNAL_DIR}/restinio" "${CMAKE_CURRENT_BINARY_DIR}/restinio")
 
-# HTTP backend and browser interface.
-add_executable(PRJK3
-    "${SRC_DIR}/backend/src/main.cpp"
-    "${SRC_DIR}/backend/src/Backend.cpp"
-    "${SRC_DIR}/domain/Rute/D_rute.cpp"
-)
-target_include_directories(PRJK3 PRIVATE
-    "${SRC_DIR}/backend/src"
-    "${SRC_DIR}/domain/Queue"
-    "${SRC_DIR}/domain/Rute"
-)
-target_link_libraries(PRJK3 PRIVATE
-    restinio::restinio
-    Threads::Threads
-)
-
-# Standalone UART controller application. The checked-in UART header has a
-# suffix in its filename, while the sources include it as IF_raspberry.h;
-# copy it to a generated include directory under the expected include name.
+# The checked-in UART header has a suffix in its filename, while the source
+# includes it as IF_raspberry.h; copy it to a generated include directory.
 set(UART_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/uart")
 file(MAKE_DIRECTORY "${UART_GENERATED_DIR}")
 configure_file(
@@ -72,13 +55,25 @@ configure_file(
     COPYONLY
 )
 
-add_executable(uart_controller
+add_executable(PRJK3
     "${SRC_DIR}/main.cpp"
     "${SRC_DIR}/uart/IF_raspberry (1).cpp"
+    "${SRC_DIR}/backend/src/Backend.cpp"
+    "${SRC_DIR}/domain/Rute/D_rute.cpp"
+    "${SRC_DIR}/domain/RFID/D_RFID.cpp"
 )
-target_include_directories(uart_controller PRIVATE
+target_include_directories(PRJK3 PRIVATE
     "${UART_GENERATED_DIR}"
     "${SRC_DIR}/uart"
+    "${SRC_DIR}/backend/src"
+    "${SRC_DIR}/domain/Queue"
+    "${SRC_DIR}/domain/Rute"
+    "${SRC_DIR}/domain/RFID"
+    "${EXTERNAL_DIR}/rapidjson"
+)
+target_link_libraries(PRJK3 PRIVATE
+    restinio::restinio
+    Threads::Threads
 )
 
 # The web directory contains static assets and does not need compilation.

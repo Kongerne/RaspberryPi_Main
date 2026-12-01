@@ -1,18 +1,34 @@
 #include "IF_raspberry.h"
 
-int main() {
-    int fd = IF_raspberry::openUart();   // bruger /dev/serial0
-    if (fd < 0) return 1;
+#include <Backend.h>
 
-    IF_raspberry atmega(fd);
+#include <functional>
+#include <iostream>
+#include <thread>
+
+int main()
+{
+    D_queue queue;
+    Backend backend(8080, "0.0.0.0", queue);
+
+    const int fd = IF_raspberry::openUart();
+    if (fd < 0)
+    {
+        return 1;
+    }
+
+    D_RFID rfidSystem;
+    IF_raspberry atmega(fd, queue, rfidSystem);
     std::cout << "UART aaben - venter paa data..." << std::endl;
 
-    Packet p{};
-    while (true) {
-        if (atmega.receiveDataPi(p)) {
-            atmega.handlePacket(p);
-        } //else {
-           // std::cerr << "Ingen data modtaget (timeout)" << std::endl;
-        //}
+    std::thread httpThread(&Backend::httpThread, std::ref(backend), std::ref(queue));
+    Packet packet{};
+    while (true)
+    {
+        if (atmega.receiveDataPi(packet))
+        {
+            atmega.handlePacket(packet);
+            backend.notifyDataAvailable();
+        }
     }
 }

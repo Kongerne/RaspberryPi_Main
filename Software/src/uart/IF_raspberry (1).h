@@ -9,6 +9,8 @@
 #include <termios.h>   // termios, cfmakeraw, B9600 osv.
 #include <cstdio>      // perror()
 
+#include "D_queue.h"
+#include "D_RFID.h"
 
 static const uint8_t START_BYTE = 0xAA;   // bruges i send og receive
 
@@ -35,16 +37,17 @@ struct Packet {
 
 enum SubCmd : uint8_t {
     // SYS_SENSOR
-    SUB_UL_DATA           = 0x01,   // eksisterende: data[0..1] = afstand i cm, MSB først
+    SUB_DATA           = 0x01,   // afstand [0..1], IR [2], RFID [3..8]
     SUB_JUNCTION          = 0x02,   // eksisterende: data[0] != 0 betyder i kryds
     SUB_UL_REQUEST        = 0x03,   // gammel: forespørgsel om ultralyd
     SUB_UL_RESPONSE       = 0x04,   // gammel: svar, data[0..1] = afstand i cm
-    SUB_JUNCTION_REQUEST  = 0x05,   // gammel: forespørgsel om kryds
-    SUB_JUNCTION_RESPONSE = 0x06,   // gammel: svar, data[0] != 0 betyder i kryds
+    SUB_JUNCTION_REQUEST  = 0x05,   // forespørger pickup-beslutningen ved næste kryds
+    SUB_JUNCTION_RESPONSE = 0x06,   // data[0] != 0 betyder pickup ved næste kryds
 
     // SYS_RFID
     SUB_RFID_UID          = 0x01,   // eksisterende: data = chip-UID
     SUB_RFID_REQUEST      = 0x02,   // gammel: forespørgsel om RFID-chip
+    SUB_RFID_RESPONSE     = 0x03,   // data[0] != 0 betyder RFID godkendt
 
     // SYS_ARM
     SUB_COLLECTION_REQUEST = 0x01,  // gammel: start afhentning
@@ -76,6 +79,8 @@ enum class CollectionStatus : uint8_t {
 class IF_raspberry {
 private:
     int uartFileDescriptor;   // Fil-descriptor til Raspberry Pi seriel port
+    D_queue& routeQueue_;
+    D_RFID& rfidSystem_;
 
     // Maksimal datalængde i en pakke. Skal være ens på ATmega og Pi.
     static const uint8_t MAX_DATA_LENGTH = 16;
@@ -103,8 +108,10 @@ public:
     void handlePacket(const Packet &p);
 
     //Konstruktoer
-    explicit IF_raspberry(int fd)
-        : uartFileDescriptor(fd)
+    explicit IF_raspberry(int fd, D_queue& routeQueue, D_RFID& rfidSystem)
+        : uartFileDescriptor(fd),
+          routeQueue_(routeQueue),
+          rfidSystem_(rfidSystem)
     {}
 
     //destruktor

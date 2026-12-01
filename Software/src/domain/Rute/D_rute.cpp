@@ -1,28 +1,34 @@
-#include "../Lib/D_rute.h"
+#include "D_rute.h"
+
+#include <utility>
 
 D_Route::D_Route(std::vector<bool> pickUpLocations)
-    : pickUpLocations_(pickUpLocations),
-      junctionCount_(0)
+    : pickUpLocations_(std::move(pickUpLocations))
 {
 
 }
 
-void D_Route::incrementJunctionCount()
+
+int D_Route::getJunction() const
 {
-    junctionCount_++;
+    return static_cast<int>(junctionCount_);
 }
 
-int D_Route::getCurrentJunction()
+int D_Route::visitNextJunction()
 {
-    return junctionCount_;
-}
-
-bool D_Route::checkPickUpAtJunction()
-{
-    if (junctionCount_ < pickUpLocations_.size())
+    if (isComplete())
     {
-        return pickUpLocations_[junctionCount_];
+        return -1;
     }
-    return false;
+
+    const int pickUp = pickUpLocations_[junctionCount_] ? 1 : 0;
+    ++junctionCount_;
+
+    return pickUp;
+}
+
+bool D_Route::isComplete() const
+{
+    return junctionCount_ >= pickUpLocations_.size();
 }
 

@@ -187,19 +187,19 @@ std::unique_ptr<router_t> Backend::createRouter()
     tager vi brug af lambda, dette er en måde at lave funktion direkte i en variable.
     */ 
 
-    router->http_get("/", createPathHandler("../../Frontend/dashboard.html","text/html; charset=utf-8"));
+    router->http_get("/", createPathHandler("../Software/web/dashboard.html","text/html; charset=utf-8"));
 
-    router->http_get("/manuel/", createPathHandler("../../Frontend/manuel.html","text/html; charset=utf-8"));
+    router->http_get("/manuel/", createPathHandler("../Software/web/manuel.html","text/html; charset=utf-8"));
 
-    router->http_get("/terminal/", createPathHandler("../../Frontend/terminal.html","text/html; charset=utf-8"));
+    router->http_get("/terminal/", createPathHandler("../Software/web/terminal.html","text/html; charset=utf-8"));
 
-    router->http_get("/css/style.css", createPathHandler("../../Frontend/css/style.css","text/css")); 
+    router->http_get("/css/style.css", createPathHandler("../Software/web/css/style.css","text/css")); 
 
-    router->http_get("/js/javascript.js", createPathHandler("../../Frontend/js/javascript.js","application/javascript"));
+    router->http_get("/js/javascript.js", createPathHandler("../Software/web/js/javascript.js","application/javascript"));
 
-    router->http_get("/img/House.png", createImageHandler("../../Frontend/img/House.png"));
+    router->http_get("/img/House.png", createImageHandler("../Software/web/img/House.png"));
 
-    router->http_get("/img/Icon.png", createImageHandler("../../Frontend/img/Icon.png")); 
+    router->http_get("/img/Icon.png", createImageHandler("../Software/web/img/Icon.png")); 
 
     // Nu kommer Json commands fra browseren
     

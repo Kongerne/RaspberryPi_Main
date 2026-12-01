@@ -1,5 +1,24 @@
 #include "IF_raspberry.h"
 
+#include <iomanip>
+#include <sstream>
+
+namespace
+{
+std::string formatRfid(const uint8_t* data, uint8_t length)
+{
+    std::ostringstream formatted;
+    formatted << std::uppercase << std::hex << std::setfill('0');
+
+    for (uint8_t i = 0; i < length; ++i)
+    {
+        formatted << std::setw(2) << static_cast<unsigned int>(data[i]);
+    }
+
+    return formatted.str();
+}
+}
+
 // Åbner UART'en og sætter den til rå binær tilstand.
 // Uden dette ville Linux behandle bytes som tekst (ændre linjeskift, ekko'e
 // tilbage osv.) og ødelægge de binære pakker.
@@ -181,23 +200,55 @@ bool IF_raspberry::receiveDataPi(Packet &out) {
 void IF_raspberry::handlePacket(const Packet &p) {
     switch (p.system) {
         case SYS_SENSOR:
-           if (p.subCmd == SUB_UL_DATA && p.len >= 2) {
-                uint16_t cm = (p.data[0] << 8) | p.data[1];
+            if (p.subCmd == SUB_DATA) {
+                if (p.len < 9) {
+                    std::cerr << "Sensor data packet is too short" << std::endl;
+                    break;
+                }
+
+                const uint16_t cm =
+                    (static_cast<uint16_t>(p.data[0]) << 8) | p.data[1];
+                const int ir = p.data[2];
+
+                const std::string rfid = formatRfid(&p.data[3], 6);
+
                 std::cout << "UL: " << cm << " cm" << std::endl;
+                std::cout << "RFID: " << rfid << std::endl;
+                routeQueue_.setQueueTerminal("RFID: " + rfid);
+                routeQueue_.setQueueData(rfid, ir, cm, 2);
             }
-        else if (p.subCmd == SUB_JUNCTION && p.len >= 1) {
-            bool atJunction = (p.data[0] != 0);
-            std::cout << "Kryds: " << (atJunction ? "ja" : "nej") << std::endl;
-        }
+
+            else if (p.subCmd == SUB_JUNCTION_REQUEST) {
+                const int decision = routeQueue_.nextPickupAtJunction();
+                const uint8_t pickUp = decision > 0 ? 1 : 0;
+
+                if (decision < 0) {
+                    routeQueue_.setQueueTerminal("No route; defaulting to no pickup");
+                }
+                else {
+                    routeQueue_.setQueueTerminal(
+                        std::string("Pickup at junction: ") + (pickUp ? "yes" : "no"));
+                }
+
+                sendDataPi(SYS_SENSOR, SUB_JUNCTION_RESPONSE, &pickUp, 1);
+            }
             break;
 
         case SYS_RFID:
             if (p.subCmd == SUB_RFID_UID) {
-                std::cout << "RFID: ";
-                for (uint8_t i = 0; i < p.len; i++) {
-                    printf("%02X ", p.data[i]);
+                if (p.len != 7) {
+                    std::cerr << "RFID UID must contain 7 bytes" << std::endl;
+                    break;
                 }
-                std::cout << std::endl;
+
+                const std::string rfid = formatRfid(p.data, p.len);
+                const int junction = routeQueue_.getJunction();
+                const bool accepted = junction > 0 && rfidSystem_.validateRFID(rfid, junction);
+                const uint8_t response = accepted ? 1 : 0;
+
+                std::cout << "RFID: " << rfid << std::endl;
+                routeQueue_.setQueueTerminal(std::string("RFID: ") + rfid + (accepted ? " accepted" : " rejected"));
+                sendDataPi(SYS_RFID, SUB_RFID_RESPONSE, &response, 1);
             }
             break;
 

@@ -82,11 +82,13 @@ function setRFID(chipId)
 function setHouseIndex(houseIndexNR)
 {
     const houseindex_ = document.getElementById("houseIndex");
+    
+    houseIndex = houseIndexNR;
 
     if (!houseindex_)
         return;
 
-    houseindex_.textContent = String.valueOf(houseIndexNR);
+    houseindex_.textContent = "" + houseIndexNR;
 }
 
 
@@ -150,12 +152,12 @@ const popup = document.querySelector(".popup");
 if (sendButton) {
     // Send-knappen findes kun på dashboard-siden.
     sendButton.addEventListener("click", function () {    
+        const selectedHouses = [...houseStatus];
         const popuptxt = document.getElementById("popupTXT");
-        const hsStatus = houseStatus.join(" ");       
+        const hsStatus = selectedHouses.join(" ");
         popuptxt.textContent = "ruten er: " + hsStatus;
         popup.classList.remove("hide");
         popup.classList.add("show");
-        resetHouseStatus();
         fetch("/sendRoute", {
             method: "POST",
             headers: {
@@ -163,9 +165,16 @@ if (sendButton) {
             },
             body: JSON.stringify({
                 command: "sendRoute",
-                houses: houseStatus
+                houses: selectedHouses
             })
-        });
+        })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`Route submission failed: ${response.status}`);
+                }
+                resetHouseStatus();
+            })
+            .catch(error => console.error(error));
     });
 }
 

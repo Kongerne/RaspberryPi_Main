@@ -324,10 +324,10 @@ fetch("/sensorData")
         setIR("leftIR", data.IRStatus & (1 << 2));
         setIR("centerIR", data.IRStatus & (1 << 1));
         setIR("rightIR", data.IRStatus & (1 << 0));
-        if (data.terminalLinje !== latestTerminalLine) {
+        //if (data.terminalLinje !== latestTerminalLine) {
             addTerminalLine(data.terminalLinje);
-            latestTerminalLine = data.terminalLinje;
-        }
+            //latestTerminalLine = data.terminalLinje;
+        //}
         setAfstand(data.afstand);
         setRFID(data.rfid);
         setHouseIndex(data.houseindex_);

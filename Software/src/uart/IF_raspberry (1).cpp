@@ -1,21 +1,20 @@
 #include "IF_raspberry.h"
 
-#include <iomanip>
-#include <sstream>
-
 namespace
 {
-std::string formatRfid(const uint8_t* data, uint8_t length)
+std::string rfidToString(const uint8_t* data, uint8_t length)
 {
-    std::ostringstream formatted;
-    formatted << std::uppercase << std::hex << std::setfill('0');
-
+    constexpr char hexDigits[] = "0123456789ABCDEF";
+    std::string rfid;
+    rfid.reserve(length * 2);
+    
     for (uint8_t i = 0; i < length; ++i)
     {
-        formatted << std::setw(2) << static_cast<unsigned int>(data[i]);
+        rfid.push_back(hexDigits[data[i] >> 4]);
+        rfid.push_back(hexDigits[data[i] & 0x0F]);
     }
 
-    return formatted.str();
+    return rfid;
 }
 }
 
@@ -210,12 +209,23 @@ void IF_raspberry::handlePacket(const Packet &p) {
                     (static_cast<uint16_t>(p.data[0]) << 8) | p.data[1];
                 const int ir = p.data[2];
 
-                const std::string rfid = formatRfid(&p.data[3], 6);
+                const std::string rfid = rfidToString(&p.data[3], 6);
 
                 std::cout << "UL: " << cm << " cm" << std::endl;
                 std::cout << "RFID: " << rfid << std::endl;
                 routeQueue_.setQueueTerminal("RFID: " + rfid);
                 routeQueue_.setQueueData(rfid, ir, cm, 2);
+            }
+
+            else if (p.subCmd == SUB_JUNCTION) {
+                if (p.len < 1) {
+                    std::cerr << "Junction packet is missing its status byte" << std::endl;
+
+                    break;
+                }
+                routeQueue_.setQueueTerminal("Oscar er en burger");
+                routeQueue_.setQueueTerminal(
+                    p.data[0] != 0 ? "Junction detected" : "Junction not detected");
             }
 
             else if (p.subCmd == SUB_JUNCTION_REQUEST) {
@@ -240,8 +250,8 @@ void IF_raspberry::handlePacket(const Packet &p) {
                     std::cerr << "RFID UID must contain 7 bytes" << std::endl;
                     break;
                 }
-
-                const std::string rfid = formatRfid(p.data, p.len);
+                
+                const std::string rfid = rfidToString(p.data, p.len);
                 const int junction = routeQueue_.getJunction();
                 const bool accepted = junction > 0 && rfidSystem_.validateRFID(rfid, junction);
                 const uint8_t response = accepted ? 1 : 0;

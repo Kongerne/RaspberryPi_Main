@@ -37,7 +37,7 @@ struct Packet {
 
 enum SubCmd : uint8_t {
     // SYS_SENSOR
-    SUB_DATA           = 0x01,   // afstand [0..1], IR [2], RFID [3..8]
+    SUB_DATA              = 0x01,   // afstand [0..1], IR [2], RFID [3..8]
     SUB_JUNCTION          = 0x02,   // eksisterende: data[0] != 0 betyder i kryds
     SUB_UL_REQUEST        = 0x03,   // gammel: forespørgsel om ultralyd
     SUB_UL_RESPONSE       = 0x04,   // gammel: svar, data[0..1] = afstand i cm

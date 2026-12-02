@@ -12,8 +12,8 @@ bool available_data = false;
 }
 
 
-Backend::Backend(const int port, const std::string& address, D_queue& queue)
-    : queue_(queue)
+Backend::Backend(const int port, const std::string& address, D_queue& queue,IF_raspberry& atmega)
+    : queue_(queue), atmega_(atmega)
 {
     server_ = restinio::run_async<traits_t>(
         restinio::own_io_context(),
@@ -214,7 +214,8 @@ std::unique_ptr<router_t> Backend::createRouter()
     router->http_post("/Lukarm",
         [this](auto req, auto)
     {
-        // Jannick funktion
+        queue_.setQueueTerminal("Lukker armen");
+        atmega_.sendDataPi(SYS_ARM, SUB_CLOSE_REQUEST, nullptr, 0);        // Jannick funktion
 
         auto response = req->create_response();
         response.set_body("OK");
@@ -225,6 +226,9 @@ std::unique_ptr<router_t> Backend::createRouter()
     router->http_post("/Aabenarm",        
         [this](auto req, auto)
     {
+        queue_.setQueueTerminal("Åbner armen");
+        atmega_.sendDataPi(SYS_ARM, SUB_OPEN_REQUEST, nullptr, 0);        // Jannick funktion
+
         // Jannick funktion
 
         auto response = req->create_response();
@@ -236,6 +240,9 @@ std::unique_ptr<router_t> Backend::createRouter()
     router->http_post("/PositivRotation",         
         [this](auto req, auto)
     {
+        queue_.setQueueTerminal("Rotere armen op");
+        atmega_.sendDataPi(SYS_ARM, SUB_LIFT_REQUEST, nullptr, 0);        // Jannick funktion
+
         // Jannick funktion
 
         auto response = req->create_response();
@@ -248,6 +255,9 @@ std::unique_ptr<router_t> Backend::createRouter()
             
         [this](auto req, auto)
     {
+        queue_.setQueueTerminal("Rotere armen ned");
+        atmega_.sendDataPi(SYS_ARM, SUB_LOWER_REQUEST, nullptr, 0);        // Jannick funktion
+
         // Jannick funktion
 
         auto response = req->create_response();
@@ -260,6 +270,7 @@ std::unique_ptr<router_t> Backend::createRouter()
             
         [this](auto req, auto)
     {
+        
         // Jannick funktion
 
         auto response = req->create_response();
@@ -271,6 +282,9 @@ std::unique_ptr<router_t> Backend::createRouter()
  router->http_post("/rystcontainer",         
         [this](auto req, auto)
     {
+        queue_.setQueueTerminal("🕺🕺🕺 shake it baby 🕺🕺🕺");
+        atmega_.sendDataPi(SYS_ARM, SUB_SHAKE_REQUEST, nullptr, 0);        // Jannick funktion
+
         // Jannick funktion
 
         auto response = req->create_response();

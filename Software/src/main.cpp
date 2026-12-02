@@ -9,7 +9,7 @@
 int main()
 {
     D_queue queue;
-    Backend backend(8080, "0.0.0.0", queue);
+    Backend backend(8080, "0.0.0.0", queue,atmega);
 
     const int fd = IF_raspberry::openUart();
     if (fd < 0)

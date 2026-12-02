@@ -45,25 +45,14 @@ set(RESTINIO_DEP_EXPECTED_LITE "bundled")
 set(RESTINIO_EXPLICIT_CPPSTD "20")
 add_subdirectory("${EXTERNAL_DIR}/restinio" "${CMAKE_CURRENT_BINARY_DIR}/restinio")
 
-# The checked-in UART header has a suffix in its filename, while the source
-# includes it as IF_raspberry.h; copy it to a generated include directory.
-set(UART_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/uart")
-file(MAKE_DIRECTORY "${UART_GENERATED_DIR}")
-configure_file(
-    "${SRC_DIR}/uart/IF_raspberry (1).h"
-    "${UART_GENERATED_DIR}/IF_raspberry.h"
-    COPYONLY
-)
-
 add_executable(PRJK3
     "${SRC_DIR}/main.cpp"
-    "${SRC_DIR}/uart/IF_raspberry (1).cpp"
+    "${SRC_DIR}/uart/IF_raspberry.cpp"
     "${SRC_DIR}/backend/src/Backend.cpp"
     "${SRC_DIR}/domain/Rute/D_rute.cpp"
     "${SRC_DIR}/domain/RFID/D_RFID.cpp"
 )
 target_include_directories(PRJK3 PRIVATE
-    "${UART_GENERATED_DIR}"
     "${SRC_DIR}/uart"
     "${SRC_DIR}/backend/src"
     "${SRC_DIR}/domain/Queue"

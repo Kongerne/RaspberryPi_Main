@@ -12,7 +12,7 @@
 #include <restinio/all.hpp>
 #include <restinio/router/express.hpp>
 #include "../../domain/Queue/D_queue.h"
-
+#include "../uart/IF_raspberry.h"
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -49,6 +49,8 @@ private:
     std::string RFID_Variable_ = "";
     std::mutex dataMutex_;
     D_queue& queue_;
+    IF_raspberry& atmega_;
+
 
     // Opretter router
     std::unique_ptr<router_t> createRouter();
@@ -72,7 +74,7 @@ private:
 public:
 
     // Constructor
-    Backend(const int port, const std::string& address, D_queue& queue);
+    Backend(const int port, const std::string& address, D_queue& queue,IF_raspberry& atmega);
 
     // Destructor
     ~Backend() = default;

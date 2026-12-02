@@ -50,10 +50,12 @@ enum SubCmd : uint8_t {
     SUB_RFID_RESPONSE     = 0x03,   // data[0] != 0 betyder RFID godkendt
 
     // SYS_ARM
-    SUB_COLLECTION_REQUEST = 0x01,  // gammel: start afhentning
+    SUB_CLOSE_REQUEST       = 0x01,  // gammel: start afhentning
+    SUB_OPEN_REQUEST        = 0x02,
+    SUB_LIFT_REQUEST        = 0x03,
+    SUB_LOWER_REQUEST       = 0x04,
+    SUB_SHAKE_REQUEST       = 0x05,
 
-    // SYS_GRIPPER
-    SUB_PICKUP_REQUEST    = 0x01,   // gammel: saml op
 
     // SYS_SYSTEM
     SUB_STATUS            = 0x01,    // eksisterende: data[0] = CollectionStatus'

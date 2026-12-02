@@ -21,6 +21,9 @@ const LukArm    = document.getElementById("lukArm-btn");
 const OopenArm  = document.getElementById("åbenArm-btn");
 const RystContainer = document.getElementById("rystContainer-btn");
 
+// manuel knap
+const manuelButton  = document.getElementById("manuel-btn");
+
 // clear knap
 const clearbutton  = document.getElementById("clear-btn");
 

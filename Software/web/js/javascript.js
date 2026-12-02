@@ -21,8 +21,8 @@ const LukArm    = document.getElementById("lukArm-btn");
 const OopenArm  = document.getElementById("åbenArm-btn");
 const RystContainer = document.getElementById("rystContainer-btn");
 
-// manuel knap
-const manuelButton  = document.getElementById("manuel-btn");
+// manuelmode knap
+const manuelModeButton  = document.getElementById("manuel-Mode-btn");
 
 // clear knap
 const clearbutton  = document.getElementById("clear-btn");
@@ -214,9 +214,9 @@ if (manualButton) {
     });
 }
 
-//Registrer klik på manuel knappen
+//Registrer klik på terminal knappen
 if (terminalButton) {
-    // Skifter til manuel-siden, når knappen findes.
+    // Skifter til terminal-siden, når knappen findes.
     terminalButton.addEventListener("click", function () {
         window.location.href = "/terminal/";
     });
@@ -319,7 +319,6 @@ if (houseIndexControls.length >= 2 && houseIndexDisplay) {
 
 if (window.location.pathname === "/manuel/")
 {
-    enableKeyboardDriving();
     enableUpdateSensor();
 }
 else if (window.location.pathname === "/terminal/")
@@ -327,9 +326,85 @@ else if (window.location.pathname === "/terminal/")
     enableUpdateSensor();
 }
 
+let isManuelModeEnabled = false;
+let lastDriveCommand = "stop";
+
+const driveKeys = {
+    w: false,
+    a: false,
+    s: false,
+    d: false
+};
+
+function sendDriveCommand(command) {
+    if (command === lastDriveCommand) return;
+
+    lastDriveCommand = command;
+    sendCommand("/drive", command);
+}
+
+if (manuelModeButton) {
+    manuelModeButton.addEventListener("change", () => {
+
+        isManuelModeEnabled = manuelModeButton.checked;
+
+        if (!isManuelModeEnabled) {
+            Object.keys(driveKeys).forEach(key => {
+                driveKeys[key] = false;
+            });
+            sendDriveCommand("stop");
+        }
+
+    });
+
+    enableKeyboardDriving();
+}
 
 
+function enableKeyboardDriving() {
+    function updateMovement() {
+        let command = "stop";
 
+        if (driveKeys.w && driveKeys.d)
+            command = "forward_right";
+        else if (driveKeys.w && driveKeys.a)
+            command = "forward_left";
+        else if (driveKeys.s && driveKeys.d)
+            command = "backward_right";
+        else if (driveKeys.s && driveKeys.a)
+            command = "backward_left";
+        else if (driveKeys.w)
+            command = "forward";
+        else if (driveKeys.s)
+            command = "backward";
+        else if (driveKeys.a)
+            command = "left";
+        else if (driveKeys.d)
+            command = "right";
+
+        sendDriveCommand(command);
+    }
+
+    document.addEventListener("keydown", event => {
+        if (!isManuelModeEnabled) return;
+
+        const key = event.key.toLowerCase();
+        if (key in driveKeys) {
+            driveKeys[key] = true;
+            updateMovement();
+        }
+    });
+
+    document.addEventListener("keyup", event => {
+        const key = event.key.toLowerCase();
+        if (!(key in driveKeys)) return;
+
+        driveKeys[key] = false;
+        if (isManuelModeEnabled) {
+            updateMovement();
+        }
+    });
+}
 
 //Polling New Data
 function enableUpdateSensor()
@@ -355,86 +430,4 @@ fetch("/sensorData")
         setRouteActive(data.routeActive);
     })   
 }
-}
-
-
-
-
-function enableKeyboardDriving()
-{
-    const keys =
-    {
-        w: false,
-        a: false,
-        s: false,
-        d: false
-    };
-
-    let lastCommand = "";
-
-    //https://www.w3schools.com/js/js_events_keyboard.asp
-
-    document.addEventListener("keydown", function(event)
-    {
-        const key = event.key.toLowerCase();
-
-        if(key in keys)
-        {
-            keys[key] = true;
-            updateMovement();
-        }
-    });
-
-    document.addEventListener("keyup", function(event)
-    {
-        const key = event.key.toLowerCase();
-
-        if(key in keys)
-        {
-            keys[key] = false;
-            updateMovement();
-        }
-    });
-
-    function updateMovement()
-    {
-        let command = "stop";
-
-        if(keys.w && keys.d)
-            command = "forward_right";
-
-        else if(keys.w && keys.a)
-            command = "forward_left";
-
-        else if(keys.s && keys.d)
-            command = "backward_right";
-
-        else if(keys.s && keys.a)
-            command = "backward_left";
-
-        else if(keys.w)
-            command = "forward";
-
-        else if(keys.s)
-            command = "backward";
-
-        else if(keys.a)
-            command = "left";
-
-        else if(keys.d)
-            command = "right";
-
-        sendDriveCommand(command);
-    }
-
-    function sendDriveCommand(command)
-    {
-        if(command === lastCommand)
-            return;
-
-        lastCommand = command;
-        
-        sendCommand("/drive", command);
-    }
-
 }

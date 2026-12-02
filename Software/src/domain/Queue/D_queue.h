@@ -45,9 +45,12 @@ public:
     std::string getQueueTerminal()
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        auto obj = terminalQueue_.front();
-        terminalQueue_.pop();
-        return obj;
+        if (!terminalQueue_.empty()){
+            auto obj = terminalQueue_.front();
+            terminalQueue_.pop();
+            return obj;            
+        }
+        return "";
     }
 
     sensordata getQueueData()

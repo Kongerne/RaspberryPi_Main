@@ -8,6 +8,23 @@ D_Route::D_Route(std::vector<bool> pickUpLocations)
 
 }
 
+void D_Route::Pushdecrementjunction()
+{
+    if(junctionCount_!=0)
+    {
+    --junctionCount_;
+
+    }
+}
+
+void D_Route::Pushincrementjunction()
+{
+    if (!isComplete())
+    {
+        ++junctionCount_;
+    }
+}
+
 
 int D_Route::getJunction() const
 {

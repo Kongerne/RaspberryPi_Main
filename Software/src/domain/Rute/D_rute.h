@@ -13,6 +13,8 @@ private:
 public:
     explicit D_Route(std::vector<bool> pickUpLocations);
     int getJunction() const;
+    void Pushdecrementjunction();
+    void Pushincrementjunction();
     int visitNextJunction();
     bool isComplete() const;
 };

@@ -290,11 +290,13 @@ if (houseIndexControls.length >= 2 && houseIndexDisplay) {
     houseIndexControls[0].addEventListener("click", function () {
         houseIndex = Math.max(-1, houseIndex - 1);
         houseIndexDisplay.textContent = houseIndex + 1;
+        sendCommand("/Houseindexplus", "plus index");
     });
 
     houseIndexControls[1].addEventListener("click", function () {
         houseIndex = Math.min(3, houseIndex + 1);
         houseIndexDisplay.textContent = houseIndex + 1;
+        sendCommand("/HouseindexMinus", "minus index");
     });
 }
 
@@ -331,7 +333,6 @@ fetch("/sensorData")
             latestTerminalLine = data.terminalLinje;
             addTerminalLine(data.terminalLinje);
         }
-
         setAfstand(data.afstand);
         setRFID(data.rfid);
         setHouseIndex(data.houseindex_);

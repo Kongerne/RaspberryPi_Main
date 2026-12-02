@@ -223,7 +223,6 @@ void IF_raspberry::handlePacket(const Packet &p) {
 
                     break;
                 }
-                routeQueue_.setQueueTerminal("Oscar er en burger");
                 routeQueue_.setQueueTerminal(
                     p.data[0] != 0 ? "Junction detected" : "Junction not detected");
             }

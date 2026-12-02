@@ -76,6 +76,17 @@ public:
         return ruteQueue_.front().visitNextJunction();
     }
 
+    void incrementjunction()
+    {
+        ruteQueue_.front().Pushincrementjunction();
+    }
+
+    void decrementjunction()
+    {
+        ruteQueue_.front().Pushdecrementjunction();
+    }
+    
+
     int getJunction()
     {
         std::lock_guard<std::mutex> lock(queueMutex_);

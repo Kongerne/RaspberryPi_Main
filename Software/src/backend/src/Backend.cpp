@@ -227,7 +227,7 @@ std::unique_ptr<router_t> Backend::createRouter()
     router->http_post("/Houseindexplus",
         [this](auto req, auto)
     {
-        incrementjunction();
+        queue_.incrementjunction();
         auto response = req->create_response();
         response.set_body("OK");
         return response.done();
@@ -236,7 +236,7 @@ std::unique_ptr<router_t> Backend::createRouter()
     router->http_post("/HouseindexMinus",
         [this](auto req, auto)
     {
-        decrementjunction();
+        queue_.decrementjunction();
         auto response = req->create_response();
         response.set_body("OK");
         return response.done();

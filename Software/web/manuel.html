@@ -30,13 +30,25 @@
         
         <div class="dashboard">
 
-            <div class="Terminal-box box">
-                <h2>Terminal</h2>
+            <div class="arm-column">
 
-                <pre id="terminal-output">Terminal klar... </pre>
+                <div class="box house-index-box switch-box">
+                    <h2>Aktiver Manuel:</h2>
+                    <label class="switch">
+                        <input type="checkbox">
+                        <span class="slider round"></span>
+                    </label>
+                </div>
 
-                <button id = "clear-btn" class="red-btn Terminal-btn">Ryd Terminal</button>
-               
+                <div class="Terminal-box box">
+                    <h2>Terminal</h2>
+
+                    <pre id="terminal-output">Terminal klar... </pre>
+
+                    <button id = "clear-btn" class="red-btn Terminal-btn">Ryd Terminal</button>
+                    
+                </div>
+
             </div>
 
             <div class="arm-column">
@@ -45,13 +57,15 @@
 
                     <h2>Arm Kontrol</h2>
 
-                    <button id= "LA-btn"  class="green-btn">Luk armene</button>
+                    <button id= "løftArm-btn"  class="blue-btn">Løft arm</button>
 
-                    <button id= "OA-btn"  class="red-btn">Åben armene</button>
+                    <button id= "sænkArm-btn"  class="gray-btn">Sænk arm</button>
 
-                    <button id= "PR-btn"  class="blue-btn">Positiv Rotation</button>
+                    <button id= "lukArm-btn"  class="green-btn">Luk arm</button>
 
-                    <button id= "NR-btn"  class="gray-btn">Negativ Rotation</button>
+                    <button id= "åbenArm-btn"  class="red-btn">Åben arm</button>
+
+                    <button id= "rystContainer-btn"  class="yellow-btn">Ryst container</button>
 
                 </div>
 

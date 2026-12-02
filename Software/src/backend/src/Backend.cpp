@@ -145,7 +145,9 @@ auto Backend::createSensorDataHandler()
         doc.AddMember("rfid", rapidjson::Value(RFID_Variable_.c_str(), allocator), allocator);
         doc.AddMember("afstand", Afstand_Variable_, allocator);
         doc.AddMember("terminalLinje", rapidjson::Value(Linje_.c_str(), allocator), allocator);
-        doc.AddMember("houseindex_",houseindex_,allocator);
+        const auto route = queue_.getRouteProgress();
+        doc.AddMember("houseindex_", route.junction, allocator);
+        doc.AddMember("routeActive", route.active, allocator);
         rapidjson::StringBuffer buffer;
         rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
 
@@ -224,24 +226,28 @@ std::unique_ptr<router_t> Backend::createRouter()
     }
 );
 
-    router->http_post("/Houseindexplus",
-        [this](auto req, auto)
+    auto createHouseIndexHandler = [this](bool increment)
     {
-        queue_.incrementjunction();
-        auto response = req->create_response();
-        response.set_body("OK");
-        return response.done();
-    }
-);
-    router->http_post("/HouseindexMinus",
-        [this](auto req, auto)
-    {
-        queue_.decrementjunction();
-        auto response = req->create_response();
-        response.set_body("OK");
-        return response.done();
-    }
-);
+        return [this, increment](auto req, auto)
+        {
+            const bool updated = increment
+                ? queue_.incrementjunction()
+                : queue_.decrementjunction();
+            if (!updated)
+            {
+                auto response = req->create_response(restinio::status_conflict());
+                response.set_body("No active route");
+                return response.done();
+            }
+
+            auto response = req->create_response();
+            response.set_body(std::to_string(queue_.getRouteProgress().junction));
+            return response.done();
+        };
+    };
+
+    router->http_post("/Houseindexplus", createHouseIndexHandler(true));
+    router->http_post("/HouseindexMinus", createHouseIndexHandler(false));
 
 
 
@@ -322,13 +328,12 @@ std::unique_ptr<router_t> Backend::createRouter()
     return router; 
 }
 
-void Backend::setData(const std::string RFID_Variable,int IRSTATUS,int Afstand_Variable,int houseindex){
+void Backend::setData(const std::string RFID_Variable,int IRSTATUS,int Afstand_Variable){
     std::lock_guard<std::mutex> lock(dataMutex_);
     dataFlag_ = true;
     RFID_Variable_ = RFID_Variable;
     IRSTATUS_ = IRSTATUS;
     Afstand_Variable_ = Afstand_Variable;
-    houseindex_ = houseindex;
 }
 
 void Backend::setTerminal(const std::string Linje){
@@ -359,7 +364,7 @@ void Backend::httpThread(Backend& backend, D_queue& queue)
           if (!queue.emptyQueuedata()) 
           {
             const auto data = queue.getQueueData();
-            backend.setData(data.RFID, data.Ir, data.afstand, data.houseIndex);
+            backend.setData(data.RFID, data.Ir, data.afstand);
 
          }
          else if (!queue.emptyQueueTerminal()) {

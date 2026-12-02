@@ -13,7 +13,6 @@ void D_Route::Pushdecrementjunction()
     if(junctionCount_!=0)
     {
     --junctionCount_;
-
     }
 }
 

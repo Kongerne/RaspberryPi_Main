@@ -11,7 +11,12 @@ struct sensordata
     int afstand;
     int Ir;
     std::string RFID;
-    int houseIndex;
+};
+
+struct routeprogress
+{
+    bool active;
+    int junction;
 };
 
 class D_queue
@@ -30,15 +35,19 @@ public:
         terminalQueue_.push(terminalLinje);
     }
 
-    void setQueueData(const std::string& RFID, int Ir, int afstand, int houseIndex)
+    void setQueueData(const std::string& RFID, int Ir, int afstand)
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        dataQueue_.push({afstand, Ir, RFID, houseIndex});
+        dataQueue_.push({afstand, Ir, RFID});
     }
 
     void setQueueRute(const D_Route& rute)
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
+        while (!ruteQueue_.empty())
+        {
+            ruteQueue_.pop();
+        }
         ruteQueue_.push(rute);
     }
 
@@ -76,25 +85,49 @@ public:
         return ruteQueue_.front().visitNextJunction();
     }
 
-    void incrementjunction()
+    bool incrementjunction()
     {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        if (ruteQueue_.empty() || ruteQueue_.front().isComplete())
+        {
+            return false;
+        }
         ruteQueue_.front().Pushincrementjunction();
+        return true;
     }
 
-    void decrementjunction()
+    bool decrementjunction()
     {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        if (ruteQueue_.empty() || ruteQueue_.front().isComplete())
+        {
+            return false;
+        }
         ruteQueue_.front().Pushdecrementjunction();
+        return true;
     }
     
 
     int getJunction()
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        if (ruteQueue_.empty())
+        if (ruteQueue_.empty() || ruteQueue_.front().isComplete())
         {
             return -1;
         }
         return ruteQueue_.front().getJunction();
+    }
+
+    routeprogress getRouteProgress()
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        if (ruteQueue_.empty())
+        {
+            return {false, -1};
+        }
+
+        const auto& route = ruteQueue_.front();
+        return {!route.isComplete(), route.getJunction()};
     }
 
 

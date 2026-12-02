@@ -44,7 +44,6 @@ private:
     bool dataFlag_ = false;
     int IRSTATUS_ = 0b0;
     int Afstand_Variable_ = 0;
-    int houseindex_ = 0;
     std::string Linje_ = "Terminal Klar";
     std::string RFID_Variable_ = "";
     std::mutex dataMutex_;
@@ -79,7 +78,7 @@ public:
     // Destructor
     ~Backend() = default;
 
-    void setData(const std::string,int IRSTATUS,int Afstand_Variable,int houseindex);
+    void setData(const std::string,int IRSTATUS,int Afstand_Variable);
     void setTerminal(const std::string);
     void notifyDataAvailable();
     static void httpThread(Backend& backend, D_queue& queue);

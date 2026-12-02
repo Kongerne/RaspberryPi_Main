@@ -214,7 +214,7 @@ void IF_raspberry::handlePacket(const Packet &p) {
                 std::cout << "UL: " << cm << " cm" << std::endl;
                 std::cout << "RFID: " << rfid << std::endl;
                 routeQueue_.setQueueTerminal("RFID: " + rfid);
-                routeQueue_.setQueueData(rfid, ir, cm, 2);
+                routeQueue_.setQueueData(rfid, ir, cm);
             }
 
             else if (p.subCmd == SUB_JUNCTION) {

@@ -91,7 +91,32 @@ function setHouseIndex(houseIndexNR)
     if (!houseindex_)
         return;
 
-    houseindex_.textContent = "" + houseIndexNR;
+    houseindex_.textContent = "" + Math.max(0, houseIndexNR);
+}
+
+function setRouteActive(active)
+{
+    houseIndexControls.forEach(control => {
+        control.disabled = !active;
+    });
+
+    const routeStatus = document.getElementById("routeStatus");
+    if (routeStatus) {
+        routeStatus.hidden = active;
+    }
+}
+
+function changeHouseIndex(endpoint)
+{
+    fetch(endpoint, { method: "POST" })
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`House index update failed: ${response.status}`);
+            }
+            return response.text();
+        })
+        .then(index => setHouseIndex(Number(index)))
+        .catch(error => console.error(error));
 }
 
 
@@ -287,17 +312,8 @@ for (let i = 0; i < houses.length; i++)
 
 // House Index Controls
 if (houseIndexControls.length >= 2 && houseIndexDisplay) {
-    houseIndexControls[0].addEventListener("click", function () {
-        houseIndex = Math.max(-1, houseIndex - 1);
-        houseIndexDisplay.textContent = houseIndex + 1;
-        sendCommand("/Houseindexplus", "plus index");
-    });
-
-    houseIndexControls[1].addEventListener("click", function () {
-        houseIndex = Math.min(3, houseIndex + 1);
-        houseIndexDisplay.textContent = houseIndex + 1;
-        sendCommand("/HouseindexMinus", "minus index");
-    });
+    houseIndexControls[0].addEventListener("click", () => changeHouseIndex("/HouseindexMinus"));
+    houseIndexControls[1].addEventListener("click", () => changeHouseIndex("/Houseindexplus"));
 }
 
 
@@ -336,6 +352,7 @@ fetch("/sensorData")
         setAfstand(data.afstand);
         setRFID(data.rfid);
         setHouseIndex(data.houseindex_);
+        setRouteActive(data.routeActive);
     })   
 }
 }

@@ -299,7 +299,12 @@ p{
     background: linear-gradient(180deg, #4caf50 0%, #256228 100%);
 }
 
+.route-status {
+    font-weight: bold;
+    text-align: center;
+    margin:30px auto;
 
+}
 
 #houseIndex {
     text-align: center;

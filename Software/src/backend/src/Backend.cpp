@@ -215,6 +215,7 @@ std::unique_ptr<router_t> Backend::createRouter()
         [this](auto req, auto)
     {
         queue_.setQueueTerminal("Lukker armen");
+        notifyDataAvailable();
         atmega_.sendDataPi(SYS_ARM, SUB_CLOSE_REQUEST, nullptr, 0);        // Jannick funktion
 
         auto response = req->create_response();
@@ -227,6 +228,7 @@ std::unique_ptr<router_t> Backend::createRouter()
         [this](auto req, auto)
     {
         queue_.setQueueTerminal("Åbner armen");
+        notifyDataAvailable();
         atmega_.sendDataPi(SYS_ARM, SUB_OPEN_REQUEST, nullptr, 0);        // Jannick funktion
 
         // Jannick funktion
@@ -241,6 +243,7 @@ std::unique_ptr<router_t> Backend::createRouter()
         [this](auto req, auto)
     {
         queue_.setQueueTerminal("Rotere armen op");
+        notifyDataAvailable();
         atmega_.sendDataPi(SYS_ARM, SUB_LIFT_REQUEST, nullptr, 0);        // Jannick funktion
 
         // Jannick funktion
@@ -256,6 +259,7 @@ std::unique_ptr<router_t> Backend::createRouter()
         [this](auto req, auto)
     {
         queue_.setQueueTerminal("Rotere armen ned");
+        notifyDataAvailable();
         atmega_.sendDataPi(SYS_ARM, SUB_LOWER_REQUEST, nullptr, 0);        // Jannick funktion
 
         // Jannick funktion
@@ -283,6 +287,7 @@ std::unique_ptr<router_t> Backend::createRouter()
         [this](auto req, auto)
     {
         queue_.setQueueTerminal("🕺🕺🕺 shake it baby 🕺🕺🕺");
+        notifyDataAvailable();
         atmega_.sendDataPi(SYS_ARM, SUB_SHAKE_REQUEST, nullptr, 0);        // Jannick funktion
 
         // Jannick funktion

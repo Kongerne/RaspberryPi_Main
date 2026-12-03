@@ -200,7 +200,7 @@ void IF_raspberry::handlePacket(const Packet &p) {
     switch (p.system) {
         case SYS_SENSOR:
             if (p.subCmd == SUB_DATA) {
-                if (p.len < 10) {
+                if (p.len < 3) {
                     std::cerr << "Sensor data packet is too short" << std::endl;
                     break;
                 }
@@ -210,7 +210,7 @@ void IF_raspberry::handlePacket(const Packet &p) {
 
                 const int ir = p.data[2];
 
-                const std::string rfid = rfidToString(&p.data[3], 7);
+                const std::string rfid = rfidToString(&p.data[3], p.len - 3);
 
                 std::cout << "UL: " << cm << " cm" << std::endl;
                 std::cout << "RFID: " << rfid << std::endl;

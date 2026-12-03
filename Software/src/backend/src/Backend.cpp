@@ -1,8 +1,6 @@
 #include "Backend.h"
 
-#include <chrono>
 #include <condition_variable>
-#include <thread>
 
 namespace
 {
@@ -407,7 +405,6 @@ void Backend::httpThread(Backend& backend, D_queue& queue)
             const auto line = queue.getQueueTerminal();
             backend.setTerminal(line);
          }
-         std::this_thread::sleep_for(std::chrono::seconds(2));
       }
 
       available_data = false;

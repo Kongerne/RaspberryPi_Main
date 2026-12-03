@@ -17,6 +17,7 @@ struct routeprogress
 {
     bool active;
     int junction;
+    bool complete;
 };
 
 class D_queue
@@ -70,16 +71,12 @@ public:
         return obj;
     }
 
-    int nextPickupAtJunction()
+    JunctionAction nextPickupAtJunction()
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        while (!ruteQueue_.empty() && ruteQueue_.front().isComplete())
-        {
-            ruteQueue_.pop();
-        }
         if (ruteQueue_.empty())
         {
-            return -1;
+            return JunctionAction::RouteFinished;
         }
 
         return ruteQueue_.front().visitNextJunction();
@@ -123,11 +120,12 @@ public:
         std::lock_guard<std::mutex> lock(queueMutex_);
         if (ruteQueue_.empty())
         {
-            return {false, -1};
+            return {false, -1, false};
         }
 
         const auto& route = ruteQueue_.front();
-        return {!route.isComplete(), route.getJunction()};
+        const bool complete = route.isComplete();
+        return {!complete, route.getJunction(), complete};
     }
 
 

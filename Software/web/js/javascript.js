@@ -94,7 +94,7 @@ function setHouseIndex(houseIndexNR)
     houseindex_.textContent = "" + Math.max(0, houseIndexNR);
 }
 
-function setRouteActive(active)
+function setRouteActive(active, complete)
 {
     houseIndexControls.forEach(control => {
         control.disabled = !active;
@@ -102,6 +102,9 @@ function setRouteActive(active)
 
     const routeStatus = document.getElementById("routeStatus");
     if (routeStatus) {
+        routeStatus.textContent = complete
+            ? "Rute færdig - bilen venter på en ny rute"
+            : "Ingen rute valgt";
         routeStatus.hidden = active;
     }
 }
@@ -429,7 +432,7 @@ fetch("/sensorData")
         setAfstand(data.afstand);
         setRFID(data.rfid);
         setHouseIndex(data.houseindex_);
-        setRouteActive(data.routeActive);
+        setRouteActive(data.routeActive, data.routeComplete);
     })   
 }
 }

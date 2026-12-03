@@ -23,7 +23,7 @@ enum SystemId : uint8_t {
     SYS_SENSOR          = 0x20,
     SYS_SYSTEM          = 0x30,
     SYS_MANUEL_DRIVE    = 0x40,
-    SYS_MANUEL_ARM      = 0x40,
+    SYS_MANUEL_ARM      = 0x50,
 
 };
 
@@ -41,22 +41,23 @@ enum SubCmd : uint8_t {
     SUB_JUNCTION          = 0x02,   // eksisterende: data[0] != 0 betyder i kryds
     SUB_UL_REQUEST        = 0x03,   // gammel: forespørgsel om ultralyd
     SUB_UL_RESPONSE       = 0x04,   // gammel: svar, data[0..1] = afstand i cm
-    SUB_JUNCTION_RESPONSE = 0x06,   // data[0] != 0 betyder pickup ved næste kryds
 
     // SYS_RFID
     SUB_RFID_UID          = 0x01,   // eksisterende: data = chip-UID
     SUB_RFID_REQUEST      = 0x02,   // gammel: forespørgsel om RFID-chip
-    SUB_RFID_RESPONSE     = 0x03,   // data[0] != 0 betyder RFID godkendt
 
     // SYS_State
     SUB_PICKUP_REQUEST    = 0x01,   // eksisterende: data = chip-UID
     SUB_JUNCTION_REQUEST  = 0x02,   // gammel: forespørgsel om RFID-chip
-    SUB_MANUEL_SCREEN     = 0x03,   //
-    SUB_AUTO_SCREEN       = 0x04,   //
+    SUB_RFID_RESPONSE     = 0x03,   // data[0] != 0 betyder RFID godkendt
+    SUB_JUNCTION_RESPONSE = 0x06,   // data[0] != 0 betyder pickup ved dette kryds
+    SUB_MANUEL_SCREEN     = 0x03,
+    SUB_AUTO_SCREEN       = 0x04,
     SUB_TERMINAL_SCREEN   = 0X05,
     SUB_MANUEL_STATE      = 0X06,
     SUB_AUTOMATIC_STATE   = 0X07,
-
+    SUB_READY_TO_DRIVE    = 0x08,   // Ny rute er klar
+    SUB_ROUTE_FINISHED    = 0x09,   // Ruten er afsluttet ved junction 6
     // SYS_ARM
     SUB_CLOSE_REQUEST       = 0x01,  // gammel: start afhentning
     SUB_OPEN_REQUEST        = 0x02,

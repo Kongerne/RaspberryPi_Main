@@ -45,68 +45,88 @@ auto Backend::createCommandHandler(const std::string& actionName)
     {
         std::cout << actionName << std::endl;
         std::cout << req->body() << std::endl;
-        rapidjson::Document routeData;
-        routeData.Parse(req->body().c_str());
+        if (!this->readJson(req->body())) {
+            auto response = req->create_response(restinio::status_bad_request());
+            response.set_body("Invalid command or payload");
+            return response.done();
+        }
+
         auto response = req->create_response();
-        this->readJson(req->body());
         response.set_body("OK");
         return response.done();
     };
 }
 
-void Backend::readJson(const std::string& body)
+bool Backend::readJson(const std::string& body)
 {
     rapidjson::Document doc;
     doc.Parse(body.c_str());
 
-    if (!doc.IsObject())
-        return;
-
-    if (!doc.HasMember("command"))
-        return;
-
-    if (!doc["command"].IsString())
-        return;
+    if (!doc.IsObject() || !doc.HasMember("command") || !doc["command"].IsString())
+        return false;
 
     std::string command = doc["command"].GetString();
-    if (command== "Manuel_on")
+    if (command== "Manuel_on"){
         atmega_.sendDataPi(SYS_STATE, SUB_MANUEL_STATE, nullptr, 0);
-    if (command == "Manuel_off")
-        atmega_.sendDataPi(SYS_STATE, SUB__STATE, nullptr, 0);
-    if (command == "stop") 
+        return true;
+    }
+    if (command == "Manuel_off"){
+        atmega_.sendDataPi(SYS_STATE, SUB_AUTOMATIC_STATE, nullptr, 0);
+        return true;
+    }
+    if (command == "stop") {
         atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_stop, nullptr, 0);
-    if (command == "forward_right") {}
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_forward_right, nullptr, 0); 
-    if (command == "forward_left") {}
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_forward_left, nullptr, 0); 
-    if (command == "backward_right") {}
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_backward_right, nullptr, 0); 
-    if (command == "backward_left") {}
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_backward_left, nullptr, 0); 
-    if (command == "forward") {}
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_forward, nullptr, 0); 
-    if (command == "backward") {}
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_backward, nullptr, 0);  
+        return true;
+    }
+    if (command == "forward_right") {
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_forward_right, nullptr, 0);
+        return true;
+    }
+    if (command == "forward_left") {
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_forward_left, nullptr, 0);
+        return true;
+    }
+    if (command == "backward_right") {
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_backward_right, nullptr, 0);
+        return true;
+    }
+    if (command == "backward_left") {
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_backward_left, nullptr, 0);
+        return true;
+    }
+    if (command == "forward") {
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_forward, nullptr, 0);
+        return true;
+    }
+    if (command == "backward") {
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_backward, nullptr, 0);
+        return true;
+    }
     if (command == "sendRoute")
     {
-        if (doc.HasMember("houses") && doc["houses"].IsArray())
+        if (!doc.HasMember("houses") || !doc["houses"].IsArray() ||
+            doc["houses"].Size() != D_Route::HOUSE_COUNT)
         {
-            std::vector<bool> housesvec;
-
-            for (const auto& house : doc["houses"].GetArray())
-            {
-                if (house.GetInt() == 1) 
-                {
-                    housesvec.push_back(true);
-                }
-                else 
-                {
-                    housesvec.push_back(false);
-                }
-            }
-            queue_.setQueueRute(D_Route(housesvec));
+            return false;
         }
+
+        D_Route::PickupPlan houses{};
+        for (rapidjson::SizeType i = 0; i < doc["houses"].Size(); ++i)
+        {
+            const auto& house = doc["houses"][i];
+            if (!house.IsInt() || (house.GetInt() != 0 && house.GetInt() != 1))
+            {
+                return false;
+            }
+            houses[i] = house.GetInt() == 1;
+        }
+
+        queue_.setQueueRute(D_Route(houses));
+        atmega_.sendDataPi(SYS_STATE, SUB_READY_TO_DRIVE, nullptr, 0);
+        return true;
     }
+
+    return false;
 }
 
 
@@ -162,6 +182,7 @@ auto Backend::createSensorDataHandler()
         const auto route = queue_.getRouteProgress();
         doc.AddMember("houseindex_", route.junction, allocator);
         doc.AddMember("routeActive", route.active, allocator);
+        doc.AddMember("routeComplete", route.complete, allocator);
         rapidjson::StringBuffer buffer;
         rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
 
@@ -313,7 +334,7 @@ std::unique_ptr<router_t> Backend::createRouter()
     }
  );
 
-router->http_post("/manuelbtn", createCommandHandler("Manuel Button");
+router->http_post("/manuelbtn", createCommandHandler("Manuel Button"));
 
      auto createHouseIndexHandler = [this](bool increment)
     {

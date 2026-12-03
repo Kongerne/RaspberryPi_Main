@@ -66,7 +66,7 @@ private:
 
     auto createSensorDataHandler();
 
-    void readJson(const std::string& body);
+    bool readJson(const std::string& body);
 
     restinio::running_server_handle_t<traits_t> server_;
 

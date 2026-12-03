@@ -2,20 +2,33 @@
 #define D_RUTE
 
 #include <cstddef>
-#include <vector>
+#include <array>
+#include <cstdint>
+
+enum class JunctionAction : std::uint8_t
+{
+    PassThrough,
+    PickUp,
+    RouteFinished
+};
 
 class D_Route
 {
+public:
+    static constexpr std::size_t HOUSE_COUNT = 5;
+    static constexpr std::size_t TOTAL_JUNCTIONS = HOUSE_COUNT + 1;
+    using PickupPlan = std::array<bool, HOUSE_COUNT>;
+
 private:
-    std::vector<bool> pickUpLocations_;
+    PickupPlan pickUpLocations_;
     std::size_t junctionCount_ = 0;
 
 public:
-    explicit D_Route(std::vector<bool> pickUpLocations);
+    explicit D_Route(PickupPlan pickUpLocations);
     int getJunction() const;
     void Pushdecrementjunction();
     void Pushincrementjunction();
-    int visitNextJunction();
+    JunctionAction visitNextJunction();
     bool isComplete() const;
 };
 #endif 

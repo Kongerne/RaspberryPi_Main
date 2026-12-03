@@ -1,9 +1,7 @@
 #include "D_rute.h"
 
-#include <utility>
-
-D_Route::D_Route(std::vector<bool> pickUpLocations)
-    : pickUpLocations_(std::move(pickUpLocations))
+D_Route::D_Route(PickupPlan pickUpLocations)
+    : pickUpLocations_(pickUpLocations)
 {
 
 }
@@ -30,21 +28,27 @@ int D_Route::getJunction() const
     return static_cast<int>(junctionCount_);
 }
 
-int D_Route::visitNextJunction()
+JunctionAction D_Route::visitNextJunction()
 {
     if (isComplete())
     {
-        return -1;
+        return JunctionAction::RouteFinished;
     }
 
-    const int pickUp = pickUpLocations_[junctionCount_] ? 1 : 0;
+    if (junctionCount_ == HOUSE_COUNT)
+    {
+        ++junctionCount_;
+        return JunctionAction::RouteFinished;
+    }
+
+    const bool pickUp = pickUpLocations_[junctionCount_];
     ++junctionCount_;
 
-    return pickUp;
+    return pickUp ? JunctionAction::PickUp : JunctionAction::PassThrough;
 }
 
 bool D_Route::isComplete() const
 {
-    return junctionCount_ >= pickUpLocations_.size();
+    return junctionCount_ >= TOTAL_JUNCTIONS;
 }
 

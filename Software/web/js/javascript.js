@@ -347,6 +347,8 @@ if (manuelModeButton) {
     manuelModeButton.addEventListener("change", () => {
 
         isManuelModeEnabled = manuelModeButton.checked;
+        command = isManuelModeEnabled ? "Manuel_on" : "Manuel_off";
+        sendCommand("/manuelbtn", command);
 
         if (!isManuelModeEnabled) {
             Object.keys(driveKeys).forEach(key => {

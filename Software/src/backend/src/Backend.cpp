@@ -69,16 +69,24 @@ void Backend::readJson(const std::string& body)
         return;
 
     std::string command = doc["command"].GetString();
-
-    if (command == "stop") {}
+    if (command== "Manuel_on")
+        atmega_.sendDataPi(SYS_STATE, SUB_MANUEL_STATE, nullptr, 0);
+    if (command == "Manuel_off")
+        atmega_.sendDataPi(SYS_STATE, SUB__STATE, nullptr, 0);
+    if (command == "stop") 
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_stop, nullptr, 0);
     if (command == "forward_right") {}
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_forward_right, nullptr, 0); 
     if (command == "forward_left") {}
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_forward_left, nullptr, 0); 
     if (command == "backward_right") {}
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_backward_right, nullptr, 0); 
     if (command == "backward_left") {}
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_backward_left, nullptr, 0); 
     if (command == "forward") {}
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_forward, nullptr, 0); 
     if (command == "backward") {}
-    if (command == "left") {}
-    if (command == "right") {}
+        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_backward, nullptr, 0);  
     if (command == "sendRoute")
     {
         if (doc.HasMember("houses") && doc["houses"].IsArray())
@@ -106,6 +114,12 @@ auto Backend::createPathHandler(const std::string& loadfilepath,const std::strin
 {
     return [loadfilepath,fileType,this](auto req, auto)
         {
+            if (loadfilepath == "../Software/web/manuel.html")
+            atmega_.sendDataPi(SYS_STATE, SUB_MANUEL_SCREEN, nullptr, 0);        // Jannick funktion
+            if (loadfilepath == "../Software/web/dashboard.html")
+            atmega_.sendDataPi(SYS_STATE, SUB_AUTO_SCREEN, nullptr, 0);        // Jannick funktion
+            if (loadfilepath == "../Software/web/terminal.html")
+            atmega_.sendDataPi(SYS_STATE, SUB_TERMINAL_SCREEN, nullptr, 0); 
             auto response = req->create_response();
             response.append_header(restinio::http_field::content_type,fileType);
             response.set_body(loadFile(loadfilepath));
@@ -218,45 +232,19 @@ std::unique_ptr<router_t> Backend::createRouter()
     {
         queue_.setQueueTerminal("Lukker armen");
         notifyDataAvailable();
-        atmega_.sendDataPi(SYS_ARM, SUB_CLOSE_REQUEST, nullptr, 0);        // Jannick funktion
-
+        atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_GRIB, nullptr, 0);
         auto response = req->create_response();
         response.set_body("OK");
         return response.done();
     }
 );
 
-    auto createHouseIndexHandler = [this](bool increment)
-    {
-        return [this, increment](auto req, auto)
-        {
-            const bool updated = increment
-                ? queue_.incrementjunction()
-                : queue_.decrementjunction();
-            if (!updated)
-            {
-                auto response = req->create_response(restinio::status_conflict());
-                response.set_body("No active route");
-                return response.done();
-            }
-
-            auto response = req->create_response();
-            response.set_body(std::to_string(queue_.getRouteProgress().junction));
-            return response.done();
-        };
-    };
-
-    router->http_post("/Houseindexplus", createHouseIndexHandler(true));
-    router->http_post("/HouseindexMinus", createHouseIndexHandler(false));
-
-
-
     router->http_post("/Aabenarm",        
         [this](auto req, auto)
     {
         queue_.setQueueTerminal("Åbner armen");
         notifyDataAvailable();
-        atmega_.sendDataPi(SYS_ARM, SUB_OPEN_REQUEST, nullptr, 0);        // Jannick funktion
+        atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_REALESE, nullptr, 0); 
 
         // Jannick funktion
 
@@ -271,7 +259,7 @@ std::unique_ptr<router_t> Backend::createRouter()
     {
         queue_.setQueueTerminal("Rotere armen op");
         notifyDataAvailable();
-        atmega_.sendDataPi(SYS_ARM, SUB_LIFT_REQUEST, nullptr, 0);        // Jannick funktion
+        atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_UP, nullptr, 0);
 
         // Jannick funktion
 
@@ -287,7 +275,7 @@ std::unique_ptr<router_t> Backend::createRouter()
     {
         queue_.setQueueTerminal("Rotere armen ned");
         notifyDataAvailable();
-        atmega_.sendDataPi(SYS_ARM, SUB_LOWER_REQUEST, nullptr, 0);        // Jannick funktion
+        atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_DOWN, nullptr, 0);
 
         // Jannick funktion
 
@@ -315,7 +303,7 @@ std::unique_ptr<router_t> Backend::createRouter()
     {
         queue_.setQueueTerminal("🕺🕺🕺 shake it baby 🕺🕺🕺");
         notifyDataAvailable();
-        atmega_.sendDataPi(SYS_ARM, SUB_SHAKE_REQUEST, nullptr, 0);        // Jannick funktion
+        atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_SHAKE, nullptr, 0);
 
         // Jannick funktion
 
@@ -324,6 +312,33 @@ std::unique_ptr<router_t> Backend::createRouter()
         return response.done();
     }
  );
+
+router->http_post("/manuelbtn", createCommandHandler("Manuel Button");
+
+     auto createHouseIndexHandler = [this](bool increment)
+    {
+        return [this, increment](auto req, auto)
+        {
+            const bool updated = increment
+                ? queue_.incrementjunction()
+                : queue_.decrementjunction();
+            if (!updated)
+            {
+                auto response = req->create_response(restinio::status_conflict());
+                response.set_body("No active route");
+                return response.done();
+            }
+
+            auto response = req->create_response();
+            response.set_body(std::to_string(queue_.getRouteProgress().junction));
+            return response.done();
+        };
+    };
+
+    router->http_post("/Houseindexplus", createHouseIndexHandler(true));
+    router->http_post("/HouseindexMinus", createHouseIndexHandler(false));
+
+
 
     return router; 
 }

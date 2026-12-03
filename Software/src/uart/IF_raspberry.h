@@ -48,16 +48,16 @@ enum SubCmd : uint8_t {
 
     // SYS_State
     SUB_PICKUP_REQUEST    = 0x01,   // eksisterende: data = chip-UID
-    SUB_JUNCTION_REQUEST  = 0x02,   // gammel: forespørgsel om RFID-chip
+    SUB_JUNCTION_REQUEST  = 0x02,   // data[0] = request-ID
     SUB_RFID_RESPONSE     = 0x03,   // data[0] != 0 betyder RFID godkendt
-    SUB_JUNCTION_RESPONSE = 0x06,   // data[0] != 0 betyder pickup ved dette kryds
+    SUB_JUNCTION_RESPONSE = 0x06,   // data[0] = request-ID, data[1] = pickup-beslutning
     SUB_MANUEL_SCREEN     = 0x03,
     SUB_AUTO_SCREEN       = 0x04,
     SUB_TERMINAL_SCREEN   = 0X05,
     SUB_MANUEL_STATE      = 0X06,
     SUB_AUTOMATIC_STATE   = 0X07,
     SUB_READY_TO_DRIVE    = 0x08,   // Ny rute er klar
-    SUB_ROUTE_FINISHED    = 0x09,   // Ruten er afsluttet ved junction 6
+    SUB_ROUTE_FINISHED    = 0x09,   // data[0] = request-ID for afsluttende junction
     // SYS_ARM
     SUB_CLOSE_REQUEST       = 0x01,  // gammel: start afhentning
     SUB_OPEN_REQUEST        = 0x02,

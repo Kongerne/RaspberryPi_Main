@@ -2,6 +2,7 @@
 
 #include "../Rute/D_rute.h"
 
+#include <cstdint>
 #include <queue>
 #include <mutex>
 #include <string>
@@ -27,6 +28,9 @@ private:
     std::queue<sensordata> dataQueue_;
     std::queue<D_Route> ruteQueue_;
     std::mutex queueMutex_;
+    bool hasLastJunctionRequest_ = false;
+    std::uint8_t lastJunctionRequestId_ = 0;
+    JunctionAction lastJunctionAction_ = JunctionAction::RouteFinished;
 
 public:
 
@@ -50,6 +54,7 @@ public:
             ruteQueue_.pop();
         }
         ruteQueue_.push(rute);
+        hasLastJunctionRequest_ = false;
     }
 
     std::string getQueueTerminal()
@@ -71,15 +76,27 @@ public:
         return obj;
     }
 
-    JunctionAction nextPickupAtJunction()
+    JunctionAction junctionActionForRequest(std::uint8_t requestId)
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        if (ruteQueue_.empty())
+        // A retransmission must reuse its answer without advancing the route again.
+        if (hasLastJunctionRequest_ && requestId == lastJunctionRequestId_)
         {
-            return JunctionAction::RouteFinished;
+            return lastJunctionAction_;
         }
 
-        return ruteQueue_.front().visitNextJunction();
+        if (ruteQueue_.empty())
+        {
+            lastJunctionAction_ = JunctionAction::RouteFinished;
+        }
+        else
+        {
+            lastJunctionAction_ = ruteQueue_.front().visitNextJunction();
+        }
+
+        lastJunctionRequestId_ = requestId;
+        hasLastJunctionRequest_ = true;
+        return lastJunctionAction_;
     }
 
     bool incrementjunction()

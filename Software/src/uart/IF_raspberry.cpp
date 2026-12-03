@@ -232,18 +232,28 @@ void IF_raspberry::handlePacket(const Packet &p) {
             break;
             case SYS_STATE:
                 if (p.subCmd == SUB_JUNCTION_REQUEST) {
-                    const JunctionAction action = routeQueue_.nextPickupAtJunction();
+                    if (p.len != 1) {
+                        std::cerr << "Junction request must contain a request ID" << std::endl;
+                        break;
+                    }
+
+                    const uint8_t requestId = p.data[0];
+                    const JunctionAction action =
+                        routeQueue_.junctionActionForRequest(requestId);
                     if (action == JunctionAction::RouteFinished) {
                         routeQueue_.setQueueTerminal(
                             "Route finished; waiting for a new route");
-                        sendDataPi(SYS_STATE, SUB_ROUTE_FINISHED, nullptr, 0);
+                        sendDataPi(SYS_STATE, SUB_ROUTE_FINISHED, &requestId, 1);
                     }
                     else {
-                        const uint8_t pickUp =
-                            action == JunctionAction::PickUp ? 1 : 0;
+                        const uint8_t response[] = {
+                            requestId,
+                            static_cast<uint8_t>(action == JunctionAction::PickUp)
+                        };
                         routeQueue_.setQueueTerminal(
-                            std::string("Pickup at junction: ") + (pickUp ? "yes" : "no"));
-                        sendDataPi(SYS_STATE, SUB_JUNCTION_RESPONSE, &pickUp, 1);
+                            std::string("Pickup at junction: ") +
+                            (response[1] != 0 ? "yes" : "no"));
+                        sendDataPi(SYS_STATE, SUB_JUNCTION_RESPONSE, response, sizeof(response));
                     }
                 }
 

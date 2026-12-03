@@ -213,8 +213,10 @@ void IF_raspberry::handlePacket(const Packet &p) {
                 const std::string rfid = rfidToString(&p.data[3], p.len - 3);
 
                 std::cout << "UL: " << cm << " cm" << std::endl;
-                std::cout << "RFID: " << rfid << std::endl;
-                routeQueue_.setQueueTerminal("RFID: " + rfid);
+                if (!rfid.empty()) {
+                    std::cout << "RFID: " << rfid << std::endl;
+                    routeQueue_.setQueueTerminal("RFID: " + rfid);
+                }
                 routeQueue_.setQueueData(rfid, ir, cm);
             }
 

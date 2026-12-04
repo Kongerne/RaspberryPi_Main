@@ -62,7 +62,6 @@ auto Backend::createCommandHandler(const std::string& actionName)
 {
     return [actionName,this](auto req, auto)
     {
-        std::cout << actionName << std::endl;
         RuntimeLog::info("http", actionName + " started");
         const auto started = std::chrono::steady_clock::now();
         const auto result = this->readJson(req->body());

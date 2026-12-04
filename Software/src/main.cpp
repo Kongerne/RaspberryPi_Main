@@ -25,7 +25,7 @@ int main()
     D_RFID rfidSystem;
     IF_raspberry atmega(fd, queue, rfidSystem);
     Backend backend(8080, "0.0.0.0", queue, atmega);
-    std::cout << "UART aaben - venter paa data..." << std::endl;
+    //std::cout << "UART aaben - venter paa data..." << std::endl;
 
     std::thread httpThread(&Backend::httpThread, std::ref(backend), std::ref(queue));
     RuntimeLog::info("startup", "UART event loop started");

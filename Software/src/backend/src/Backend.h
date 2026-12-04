@@ -14,7 +14,6 @@
 #include "../../domain/Queue/D_queue.h"
 #include "../uart/IF_raspberry.h"
 #include <fstream>
-#include <iostream>
 #include <sstream>
 
 #include <restinio/all.hpp>
@@ -37,7 +36,7 @@ class Backend
 private:
     using traits_t = restinio::traits_t<
         restinio::asio_timer_manager_t,
-        restinio::single_threaded_ostream_logger_t,
+        restinio::null_logger_t,
         router_t>;
 
     bool terminalFlag_ = false;

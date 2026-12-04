@@ -1,7 +1,9 @@
 #include "IF_raspberry.h"
+#include "RuntimeLog.h"
 
 #include <cerrno>
 #include <cstring>
+#include <string>
 
 namespace
 {
@@ -30,12 +32,14 @@ int IF_raspberry::openUart(const char* device) {
     int fd = open(device, O_RDWR | O_NOCTTY);
     if (fd < 0) {
         perror("Kunne ikke aabne UART");
+        RuntimeLog::error("uart", "Could not open UART device");
         return -1;
     }
 
     termios tty{};
     if (tcgetattr(fd, &tty) != 0) {
         perror("tcgetattr");
+        RuntimeLog::error("uart", "tcgetattr failed");
         close(fd);
         return -1;
     }
@@ -61,6 +65,7 @@ int IF_raspberry::openUart(const char* device) {
 
     if (tcsetattr(fd, TCSAFLUSH, &tty) != 0) {
         perror("tcsetattr");
+        RuntimeLog::error("uart", "tcsetattr failed");
         close(fd);
         return -1;
     }
@@ -79,6 +84,10 @@ bool IF_raspberry::writeBytesUnlocked(const uint8_t* bytes, size_t length) {
         if (result <= 0) {
             std::cerr << "UART write failed: " << (result == 0 ? "no progress" : strerror(errno))
                       << std::endl;
+            RuntimeLog::error(
+                "uart",
+                std::string("UART write failed: ") +
+                    (result == 0 ? "no progress" : strerror(errno)));
             return false;
         }
         written += static_cast<size_t>(result);
@@ -139,14 +148,17 @@ bool IF_raspberry::writePacketUnlocked(
     // Fejltjek
     if (data == nullptr && len > 0) {
         std::cerr << "Invalid data pointer" << std::endl;
+        RuntimeLog::error("uart", "Rejected packet with null payload");
         return false;
     }
     if (subCmd > 0x0F) {
         std::cerr << "subCmd out of range" << std::endl;
+        RuntimeLog::error("uart", "Rejected packet with invalid sub-command");
         return false;
     }
     if (len > MAX_DATA_LENGTH) {
         std::cerr << "Data too long" << std::endl;
+        RuntimeLog::error("uart", "Rejected packet with oversized payload");
         return false;
     }
 
@@ -170,7 +182,8 @@ bool IF_raspberry::sendDataPi(
 
 IF_raspberry::CommandResult IF_raspberry::sendCommandPi(
     uint8_t system, uint8_t subCmd, std::chrono::milliseconds timeout) {
-    std::lock_guard<std::mutex> commandLock(commandMutex_);
+    std::unique_lock<std::mutex> commandLock(commandMutex_);
+    const auto started = std::chrono::steady_clock::now();
 
     const uint16_t commandId = nextCommandId_++;
     const uint8_t command = (system & 0xF0) | (subCmd & 0x0F);
@@ -192,22 +205,49 @@ IF_raspberry::CommandResult IF_raspberry::sendCommandPi(
         pendingAckAccepted_ = false;
     }
 
+    bool writeSucceeded = false;
     {
         std::lock_guard<std::mutex> writeLock(writeMutex_);
-        if (!writePacketUnlocked(system, subCmd, payload, sizeof(payload))) {
-            return CommandResult::WriteFailed;
-        }
+        writeSucceeded =
+            writePacketUnlocked(system, subCmd, payload, sizeof(payload));
+    }
+    if (!writeSucceeded) {
+        commandLock.unlock();
+        RuntimeLog::error(
+            "uart",
+            "Control command write failed id=" + std::to_string(commandId));
+        return CommandResult::WriteFailed;
     }
 
     std::unique_lock<std::mutex> ackLock(ackMutex_);
     const bool received = ackCondition_.wait_for(
         ackLock, timeout, [this] { return pendingAckReceived_; });
-    if (!received) {
-        return CommandResult::Unconfirmed;
+    const CommandResult result = !received
+        ? CommandResult::Unconfirmed
+        : (pendingAckAccepted_
+            ? CommandResult::Acknowledged
+            : CommandResult::Rejected);
+    ackLock.unlock();
+    commandLock.unlock();
+    const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - started).count();
+    const std::string message =
+        "Control command id=" + std::to_string(commandId) +
+        " system=" + std::to_string(system) +
+        " subcmd=" + std::to_string(subCmd) +
+        " result=" +
+        (result == CommandResult::Acknowledged ? "acknowledged" :
+         result == CommandResult::Rejected ? "rejected" : "unconfirmed") +
+        " duration_ms=" + std::to_string(duration);
+    if (result == CommandResult::Acknowledged)
+    {
+        RuntimeLog::info("uart", message);
     }
-    return pendingAckAccepted_
-        ? CommandResult::Acknowledged
-        : CommandResult::Rejected;
+    else
+    {
+        RuntimeLog::warning("uart", message);
+    }
+    return result;
 }
 
 // Modtager og behandler en pakke fra ATmega
@@ -233,6 +273,10 @@ bool IF_raspberry::receiveDataPi(Packet &out) {
             break;
         case ReceiveState::Length:
             if (byte > MAX_DATA_LENGTH) {
+                RuntimeLog::warning(
+                    "uart",
+                    "Discarding packet with invalid payload length=" +
+                        std::to_string(byte));
                 resetReceiveState();
                 if (byte == START_BYTE) {
                     receiveState_ = ReceiveState::Command;
@@ -264,6 +308,7 @@ bool IF_raspberry::receiveDataPi(Packet &out) {
                 return true;
             }
             std::cerr << "UART checksum error" << std::endl;
+            RuntimeLog::warning("uart", "UART checksum error");
             resetReceiveState();
             if (byte == START_BYTE) {
                 receiveState_ = ReceiveState::Command;
@@ -281,11 +326,18 @@ void IF_raspberry::resetReceiveState() {
 }
 
 void IF_raspberry::handlePacket(const Packet &p) {
+    RuntimeLog::info(
+        "uart",
+        "RX packet system=" + std::to_string(p.system) +
+            " subcmd=" + std::to_string(p.subCmd) +
+            " length=" + std::to_string(p.len));
+
     switch (p.system) {
         case SYS_SENSOR:
             if (p.subCmd == SUB_DATA) {
                 if (p.len < 3) {
                     std::cerr << "Sensor data packet is too short" << std::endl;
+                    RuntimeLog::warning("uart", "Ignored short sensor data packet");
                     break;
                 }
 
@@ -298,15 +350,21 @@ void IF_raspberry::handlePacket(const Packet &p) {
 
                 std::cout << "UL: " << cm << " cm" << std::endl;
                 if (!rfid.empty()) {
-                    std::cout << "RFID: " << rfid << std::endl;
-                    routeQueue_.setQueueTerminal("RFID: " + rfid);
+                std::cout << "RFID: " << rfid << std::endl;
+                routeQueue_.setQueueTerminal("RFID: " + rfid);
                 }
-                routeQueue_.setQueueData(rfid, ir, cm);
+                if (routeQueue_.setQueueData(rfid, ir, cm))
+                {
+                    RuntimeLog::warning(
+                        "queue",
+                        "A pending sensor snapshot was replaced by a newer one");
+                }
             }
 
             else if (p.subCmd == SUB_JUNCTION) {
                 if (p.len < 1) {
                     std::cerr << "Junction packet is missing its status byte" << std::endl;
+                    RuntimeLog::warning("uart", "Ignored junction packet without status");
 
                     break;
                 }
@@ -318,12 +376,19 @@ void IF_raspberry::handlePacket(const Packet &p) {
                 if (p.subCmd == SUB_JUNCTION_REQUEST) {
                     if (p.len != 1) {
                         std::cerr << "Junction request must contain a request ID" << std::endl;
+                        RuntimeLog::warning("route", "Ignored junction request with invalid length");
                         break;
                     }
 
                     const uint8_t requestId = p.data[0];
                     const JunctionAction action =
                         routeQueue_.junctionActionForRequest(requestId);
+                    RuntimeLog::info(
+                        "route",
+                        "Junction request id=" + std::to_string(requestId) +
+                            " action=" +
+                            (action == JunctionAction::PickUp ? "pickup" :
+                             action == JunctionAction::PassThrough ? "pass" : "finished"));
                     if (action == JunctionAction::RouteFinished) {
                         routeQueue_.setQueueTerminal(
                             "Route finished; waiting for a new route");
@@ -367,6 +432,7 @@ void IF_raspberry::handlePacket(const Packet &p) {
                     const bool correlated = p.len == 11;
                     if (!correlated && p.len != MAX_RFID_UID_LENGTH) {
                         std::cerr << "RFID UID must contain 7 bytes" << std::endl;
+                        RuntimeLog::warning("rfid", "Ignored pickup request with invalid UID length");
                         const uint8_t response = 0;
                         sendDataPi(SYS_STATE, SUB_RFID_RESPONSE, &response, 1);
                         break;
@@ -384,6 +450,7 @@ void IF_raspberry::handlePacket(const Packet &p) {
                             (static_cast<uint16_t>(p.data[9]) << 8) | p.data[10];
                         if (expectedCrc != receivedCrc) {
                             std::cerr << "RFID request CRC error" << std::endl;
+                            RuntimeLog::warning("rfid", "Pickup request CRC mismatch");
                             const uint8_t response[] = {
                                 static_cast<uint8_t>(requestId >> 8),
                                 static_cast<uint8_t>(requestId & 0xFF),
@@ -446,12 +513,27 @@ void IF_raspberry::handlePacket(const Packet &p) {
                     (static_cast<uint16_t>(p.data[3]) << 8) | p.data[4];
 
                 if (expectedCrc == receivedCrc) {
-                    std::lock_guard<std::mutex> lock(ackMutex_);
-                    if (commandId == pendingCommandId_) {
-                        pendingAckAccepted_ = p.data[2] != 0;
-                        pendingAckReceived_ = true;
-                        ackCondition_.notify_all();
+                    bool matchesPendingCommand = false;
+                    {
+                        std::lock_guard<std::mutex> lock(ackMutex_);
+                        if (commandId == pendingCommandId_) {
+                            pendingAckAccepted_ = p.data[2] != 0;
+                            pendingAckReceived_ = true;
+                            ackCondition_.notify_all();
+                            matchesPendingCommand = true;
+                        }
                     }
+                    if (!matchesPendingCommand) {
+                        RuntimeLog::warning(
+                            "uart",
+                            "Received ACK for unexpected command id=" +
+                                std::to_string(commandId));
+                    }
+                }
+                else {
+                    RuntimeLog::warning(
+                        "uart",
+                        "Control ACK CRC mismatch id=" + std::to_string(commandId));
                 }
             } else if (p.subCmd == SUB_STATUS && p.len >= 1) {
                 // STATUS LOG
@@ -476,16 +558,23 @@ void IF_raspberry::handlePacket(const Packet &p) {
             break;
 
         case SYS_ERROR:
-            if (p.subCmd == SUB_LOST)
-            {
-                 routeQueue_.setQueueTerminal("Lost rute. Manuel aktion required");
-            } else
-            std::cerr << "ATmega rapporterer fejlkode " <<  (int)p.subCmd << std::endl;
+            if (p.subCmd == SUB_LOST) {
+                routeQueue_.setQueueTerminal("Lost rute. Manuel aktion required");
+                RuntimeLog::warning("route", "ATmega reported route lost");
+            } else {
+                std::cerr << "ATmega rapporterer fejlkode " << (int)p.subCmd << std::endl;
+                RuntimeLog::error(
+                    "atmega",
+                    "ATmega reported error code=" + std::to_string(p.subCmd));
+            }
             break;
 
         default:
             //Ingen case opfyldt
             std::cerr << "Ukendt system-ID: " << (int)p.system << std::endl;
+            RuntimeLog::warning(
+                "uart",
+                "Received unknown system ID=" + std::to_string(p.system));
             routeQueue_.setQueueTerminal("Uart fejl");
             break;
     }

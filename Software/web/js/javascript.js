@@ -414,18 +414,20 @@ function enableKeyboardDriving() {
 //Polling New Data
 function enableUpdateSensor()
 {
-setInterval(updateSensors, polling_interval);
+setTimeout(updateSensors, polling_interval);
 
-function updateSensors()
+async function updateSensors()
 {
-fetch("/sensorData")
-    .then(response => response.json())
-    .then(data =>
-    {
+    try {
+        const response = await fetch("/sensorData");
+        if (!response.ok) {
+            throw new Error(`Sensor update failed: ${response.status}`);
+        }
+        const data = await response.json();
         setIR("leftIR", data.IRStatus & (1 << 2));
         setIR("centerIR", data.IRStatus & (1 << 1));
         setIR("rightIR", data.IRStatus & (1 << 0));
-        if (data.terminalLinje !== latestTerminalLine){
+        if (data.terminalLinje !== latestTerminalLine) {
             latestTerminalLine = data.terminalLinje;
             addTerminalLine(data.terminalLinje);
         }
@@ -433,6 +435,10 @@ fetch("/sensorData")
         setRFID(data.rfid);
         setHouseIndex(data.houseindex_);
         setRouteActive(data.routeActive, data.routeComplete);
-    })   
+    } catch (error) {
+        console.error(error);
+    } finally {
+        setTimeout(updateSensors, polling_interval);
+    }
 }
 }

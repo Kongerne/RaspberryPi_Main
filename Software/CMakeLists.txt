@@ -53,6 +53,7 @@ add_executable(PRJK3
     "${SRC_DIR}/domain/RFID/D_RFID.cpp"
 )
 target_include_directories(PRJK3 PRIVATE
+    "${SRC_DIR}"
     "${SRC_DIR}/uart"
     "${SRC_DIR}/backend/src"
     "${SRC_DIR}/domain/Queue"

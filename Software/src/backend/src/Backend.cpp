@@ -1,18 +1,36 @@
 #include "Backend.h"
 
+#include <chrono>
 #include <condition_variable>
+#include <RuntimeLog.h>
 
 namespace
 {
 std::mutex httpMutex;
 std::condition_variable httpCV;
 bool available_data = false;
+
+const char* commandResultName(IF_raspberry::CommandResult result)
+{
+    switch (result)
+    {
+    case IF_raspberry::CommandResult::Acknowledged: return "acknowledged";
+    case IF_raspberry::CommandResult::Rejected: return "rejected";
+    case IF_raspberry::CommandResult::Unconfirmed: return "unconfirmed";
+    case IF_raspberry::CommandResult::WriteFailed: return "write_failed";
+    case IF_raspberry::CommandResult::Invalid: return "invalid";
+    }
+    return "unknown";
+}
 }
 
 
 Backend::Backend(const int port, const std::string& address, D_queue& queue,IF_raspberry& atmega)
     : queue_(queue), atmega_(atmega)
 {
+    RuntimeLog::info(
+        "http",
+        "Starting HTTP server on " + address + ":" + std::to_string(port));
     server_ = restinio::run_async<traits_t>(
         restinio::own_io_context(),
         restinio::server_settings_t<traits_t>{}
@@ -30,7 +48,10 @@ std::string Backend::loadFile(const std::string& path)
 {
     std::ifstream file(path);
     if(!file)
+    {
+        RuntimeLog::error("http", "Could not open web asset: " + path);
         return "<h1>Could not open dashboard.html</h1>";
+    }
     std::stringstream buffer;
     buffer << file.rdbuf();
     return buffer.str();
@@ -42,7 +63,22 @@ auto Backend::createCommandHandler(const std::string& actionName)
     return [actionName,this](auto req, auto)
     {
         std::cout << actionName << std::endl;
+        const auto started = std::chrono::steady_clock::now();
         const auto result = this->readJson(req->body());
+        const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started).count();
+        const std::string resultMessage =
+            actionName + " result=" + commandResultName(result) +
+            " duration_ms=" + std::to_string(duration);
+        if (result == IF_raspberry::CommandResult::Acknowledged)
+        {
+            RuntimeLog::info("http", resultMessage);
+        }
+        else
+        {
+            RuntimeLog::warning("http", resultMessage);
+        }
+
         if (result == IF_raspberry::CommandResult::Invalid) {
             auto response = req->create_response(restinio::status_bad_request());
             response.set_body("Invalid command or payload");
@@ -162,6 +198,7 @@ auto Backend::createPathHandler(const std::string& loadfilepath,const std::strin
 {
     return [loadfilepath,fileType,this](auto req, auto)
         {
+            RuntimeLog::info("http", "GET " + loadfilepath);
             if (loadfilepath == "../Software/web/manuel.html")
             atmega_.sendDataPi(SYS_STATE, SUB_MANUEL_SCREEN, nullptr, 0);        // Jannick funktion
             if (loadfilepath == "../Software/web/dashboard.html")
@@ -180,6 +217,10 @@ auto Backend::createImageHandler(const std::string& loadfilepath)
     return [loadfilepath,this](auto req, auto)
         {
             std::ifstream file(loadfilepath,std::ios::binary);
+            if (!file)
+            {
+                RuntimeLog::error("http", "Could not open image asset: " + loadfilepath);
+            }
 
             std::ostringstream buffer;
             buffer << file.rdbuf();
@@ -196,25 +237,30 @@ auto Backend::createSensorDataHandler()
 {
     return [this](auto req, auto)
     {
-        std::lock_guard<std::mutex> lock(dataMutex_);
+        const auto started = std::chrono::steady_clock::now();
+        std::string responseBody;
+        {
+            std::lock_guard<std::mutex> lock(dataMutex_);
 
-        rapidjson::Document doc;
-        doc.SetObject();
+            rapidjson::Document doc;
+            doc.SetObject();
 
-        auto& allocator = doc.GetAllocator();
+            auto& allocator = doc.GetAllocator();
 
-        doc.AddMember("IRStatus", IRSTATUS_, allocator);
-        doc.AddMember("rfid", rapidjson::Value(RFID_Variable_.c_str(), allocator), allocator);
-        doc.AddMember("afstand", Afstand_Variable_, allocator);
-        doc.AddMember("terminalLinje", rapidjson::Value(Linje_.c_str(), allocator), allocator);
-        const auto route = queue_.getRouteProgress();
-        doc.AddMember("houseindex_", route.junction, allocator);
-        doc.AddMember("routeActive", route.active, allocator);
-        doc.AddMember("routeComplete", route.complete, allocator);
-        rapidjson::StringBuffer buffer;
-        rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+            doc.AddMember("IRStatus", IRSTATUS_, allocator);
+            doc.AddMember("rfid", rapidjson::Value(RFID_Variable_.c_str(), allocator), allocator);
+            doc.AddMember("afstand", Afstand_Variable_, allocator);
+            doc.AddMember("terminalLinje", rapidjson::Value(Linje_.c_str(), allocator), allocator);
+            const auto route = queue_.getRouteProgress();
+            doc.AddMember("houseindex_", route.junction, allocator);
+            doc.AddMember("routeActive", route.active, allocator);
+            doc.AddMember("routeComplete", route.complete, allocator);
+            rapidjson::StringBuffer buffer;
+            rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
 
-        doc.Accept(writer);
+            doc.Accept(writer);
+            responseBody = buffer.GetString();
+        }
 
         auto response = req->create_response();
 
@@ -223,9 +269,15 @@ auto Backend::createSensorDataHandler()
             "application/json"
         );
 
-        response.set_body(buffer.GetString());
+        response.set_body(responseBody);
 
-        return response.done();
+        auto result = response.done();
+        const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started).count();
+        RuntimeLog::info(
+            "http",
+            "GET /sensorData completed duration_ms=" + std::to_string(duration));
+        return result;
     };
 }
 
@@ -352,6 +404,7 @@ void Backend::notifyDataAvailable()
 
 void Backend::httpThread(Backend& backend, D_queue& queue)
 {
+   RuntimeLog::info("queue", "HTTP data-forwarding thread started");
    std::unique_lock<std::mutex> lock(httpMutex);
    while (true)
    {

@@ -3,9 +3,11 @@
 #include "../Rute/D_rute.h"
 
 #include <cstdint>
-#include <queue>
 #include <mutex>
+#include <optional>
+#include <queue>
 #include <string>
+#include <utility>
 
 struct sensordata
 {
@@ -25,7 +27,7 @@ class D_queue
 {
 private:
     std::queue<std::string> terminalQueue_;
-    std::queue<sensordata> dataQueue_;
+    std::optional<sensordata> dataQueue_;
     std::queue<D_Route> ruteQueue_;
     std::mutex queueMutex_;
     bool hasLastJunctionRequest_ = false;
@@ -40,10 +42,12 @@ public:
         terminalQueue_.push(terminalLinje);
     }
 
-    void setQueueData(const std::string& RFID, int Ir, int afstand)
+    bool setQueueData(const std::string& RFID, int Ir, int afstand)
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        dataQueue_.push({afstand, Ir, RFID});
+        const bool replaced = dataQueue_.has_value();
+        dataQueue_ = sensordata{afstand, Ir, RFID};
+        return replaced;
     }
 
     void setQueueRute(const D_Route& rute)
@@ -71,8 +75,8 @@ public:
     sensordata getQueueData()
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        auto obj = dataQueue_.front();
-        dataQueue_.pop();
+        auto obj = std::move(*dataQueue_);
+        dataQueue_.reset();
         return obj;
     }
 
@@ -155,7 +159,7 @@ public:
     bool emptyQueuedata()
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        return dataQueue_.empty();
+        return !dataQueue_.has_value();
     }    
     
     bool emptyQueueRute()

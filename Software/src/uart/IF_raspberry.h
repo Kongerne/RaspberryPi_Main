@@ -3,6 +3,10 @@
 
 #include <iostream>
 #include <stdint.h>
+#include <array>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <vector>
 #include <unistd.h> // Kræves for close() funktionen
 #include <fcntl.h>     // open(), O_RDWR, O_NOCTTY
@@ -47,9 +51,9 @@ enum SubCmd : uint8_t {
     SUB_RFID_REQUEST      = 0x02,   // gammel: forespørgsel om RFID-chip
 
     // SYS_State
-    SUB_PICKUP_REQUEST    = 0x01,   // eksisterende: data = chip-UID
+    SUB_PICKUP_REQUEST    = 0x01,   // legacy UID; extended: 16-bit request-ID, UID, CRC16
     SUB_JUNCTION_REQUEST  = 0x02,   // data[0] = request-ID
-    SUB_RFID_RESPONSE     = 0x03,   // data[0] != 0 betyder RFID godkendt
+    SUB_RFID_RESPONSE     = 0x03,   // legacy decision; extended: 16-bit request-ID, decision, CRC16
     SUB_JUNCTION_RESPONSE = 0x06,   // data[0] = request-ID, data[1] = pickup-beslutning
     SUB_MANUEL_SCREEN     = 0x03,
     SUB_AUTO_SCREEN       = 0x04,
@@ -86,6 +90,7 @@ enum SubCmd : uint8_t {
     SUB_STATUS            = 0x01,    // eksisterende: data[0] = CollectionStatus'
     SUB_LOG               = 0x02,
     SUB_LOST              = 0x03,
+    SUB_ACK               = 0x04,   // command-ID, accepted flag, CRC16
 };
 
 enum ErrorCode : uint8_t {       // SYS_ERROR: subCmd er selve fejlkoden
@@ -105,6 +110,15 @@ enum class CollectionStatus : uint8_t {
 };
 
 class IF_raspberry {
+public:
+    enum class CommandResult {
+        Acknowledged,
+        Rejected,
+        Unconfirmed,
+        WriteFailed,
+        Invalid
+    };
+
 private:
     int uartFileDescriptor;   // Fil-descriptor til Raspberry Pi seriel port
     D_queue& routeQueue_;
@@ -113,8 +127,37 @@ private:
     // Maksimal datalængde i en pakke. Skal være ens på ATmega og Pi.
     static const uint8_t MAX_DATA_LENGTH = 16;
 
-    // write(uartFileDescriptor, &byte, 1); // Aktiveres når koden kører på Raspberry Pi
-    void writePhysicalBytePi(uint8_t byte);
+    std::mutex writeMutex_;
+    std::mutex commandMutex_;
+    std::mutex ackMutex_;
+    std::condition_variable ackCondition_;
+    uint16_t nextCommandId_ = 0;
+    uint16_t pendingCommandId_ = 0;
+    bool pendingAckReceived_ = false;
+    bool pendingAckAccepted_ = false;
+
+    enum class ReceiveState {
+        WaitingForStart,
+        Command,
+        Length,
+        Payload,
+        Checksum
+    };
+
+    ReceiveState receiveState_ = ReceiveState::WaitingForStart;
+    uint8_t receiveCommand_ = 0;
+    uint8_t receiveLength_ = 0;
+    uint8_t receiveIndex_ = 0;
+    std::array<uint8_t, MAX_DATA_LENGTH> receivePayload_{};
+    std::chrono::steady_clock::time_point lastReceiveByte_{};
+
+    bool writePacketUnlocked(uint8_t system, uint8_t subCmd,
+                             const uint8_t* dataPayload, uint8_t len);
+    bool writeBytesUnlocked(const uint8_t* bytes, size_t length);
+    uint16_t calculateCrc16(uint8_t command, const uint8_t* data,
+                            uint8_t length) const;
+    void resetReceiveState();
+
     // Læser én byte fra UART'en. Returnerer sand hvis en byte blev læst.
     // Returnerer falsk ved timeout (se VTIME i openUart).
     bool readPhysicalByte(uint8_t &byte);
@@ -129,7 +172,9 @@ public:
 
 
     // Fælles funktion til at samle og sende data via UART på Raspberry Pi
-    void sendDataPi(uint8_t system, uint8_t subCmd, const uint8_t* dataPayload, uint8_t len);
+    bool sendDataPi(uint8_t system, uint8_t subCmd, const uint8_t* dataPayload, uint8_t len);
+    CommandResult sendCommandPi(uint8_t system, uint8_t subCmd,
+                               std::chrono::milliseconds timeout = std::chrono::milliseconds(100));
     //Fællesfunktion til at modtage bytes
     bool receiveDataPi(Packet &out);   // true hvis en gyldig pakke blev modtaget
     //Til at håndtere modtagne pakker. Her er system-ID = hvilket delsystem beskeden handler om

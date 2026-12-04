@@ -1,7 +1,12 @@
 #include "IF_raspberry.h"
 
+#include <cerrno>
+#include <cstring>
+
 namespace
 {
+constexpr uint8_t MAX_RFID_UID_LENGTH = 7;
+
 std::string rfidToString(const uint8_t* data, uint8_t length)
 {
     constexpr char hexDigits[] = "0123456789ABCDEF";
@@ -63,19 +68,37 @@ int IF_raspberry::openUart(const char* device) {
 }
 
 
-void IF_raspberry::writePhysicalBytePi(uint8_t byte) {
-    ssize_t bytesWritten = write(uartFileDescriptor, &byte, 1); //wrote forventer pointer
-
-    if(bytesWritten != 1) {
-        std::cerr << "UART write failed" << std::endl;
+bool IF_raspberry::writeBytesUnlocked(const uint8_t* bytes, size_t length) {
+    size_t written = 0;
+    while (written < length) {
+        const ssize_t result = write(
+            uartFileDescriptor, bytes + written, length - written);
+        if (result < 0 && errno == EINTR) {
+            continue;
+        }
+        if (result <= 0) {
+            std::cerr << "UART write failed: " << (result == 0 ? "no progress" : strerror(errno))
+                      << std::endl;
+            return false;
+        }
+        written += static_cast<size_t>(result);
     }
+    return true;
 }
 
 //assigner argument som læste byte via reference
 // Returnerer sand, hvis en byte blev læst. Falsk ved timeout.
 bool IF_raspberry::readPhysicalByte(uint8_t &byte) {
-    ssize_t bytesRead = read(uartFileDescriptor, &byte, 1);
-    return bytesRead == 1;
+    while (true) {
+        const ssize_t bytesRead = read(uartFileDescriptor, &byte, 1);
+        if (bytesRead == 1) {
+            return true;
+        }
+        if (bytesRead < 0 && errno == EINTR) {
+            continue;
+        }
+        return false;
+    }
 }
 
 //til at beregne checksum
@@ -88,112 +111,173 @@ uint8_t IF_raspberry::calculateChecksum(uint8_t cmd, uint8_t len, const uint8_t*
     return checkSum;
 }
 
+uint16_t IF_raspberry::calculateCrc16(
+    uint8_t command, const uint8_t* data, uint8_t length) const {
+    uint16_t crc = 0xFFFF;
+    const auto addByte = [&crc](uint8_t byte) {
+        crc ^= static_cast<uint16_t>(byte) << 8;
+        for (uint8_t bit = 0; bit < 8; ++bit) {
+            crc = (crc & 0x8000) != 0
+                ? static_cast<uint16_t>((crc << 1) ^ 0x1021)
+                : static_cast<uint16_t>(crc << 1);
+        }
+    };
+
+    addByte(command);
+    for (uint8_t i = 0; i < length; ++i) {
+        addByte(data[i]);
+    }
+    return crc;
+}
+
+
 // Fælles funktion til at samle og sende data via UART
 // Pakkeformat: Startbyte, CMD, LEN, DATA, CHECKSUM
-void IF_raspberry::sendDataPi(uint8_t system, uint8_t subCmd, const uint8_t* data, uint8_t len) {
+bool IF_raspberry::writePacketUnlocked(
+    uint8_t system, uint8_t subCmd, const uint8_t* data, uint8_t len) {
 
     // Fejltjek
     if (data == nullptr && len > 0) {
         std::cerr << "Invalid data pointer" << std::endl;
-        return;
+        return false;
     }
     if (subCmd > 0x0F) {
         std::cerr << "subCmd out of range" << std::endl;
-        return;
+        return false;
     }
     if (len > MAX_DATA_LENGTH) {
         std::cerr << "Data too long" << std::endl;
-        return;
+        return false;
     }
 
-    uint8_t startByte = START_BYTE;   // Startbyte: signalerer at en ny pakke er på vej
-
-    // Samler system-ID og subCmd i ét byte for at spare båndbredde.
-    // system = øverste 4 bit, subCmd = nederste 4 bit.
-    // Eksempel: system = 0x20 (0010 0000), subCmd = 0x03 (0000 0011) -> cmdField = 0x23
-    uint8_t cmdField = (system & 0xF0) | (subCmd & 0x0F);
-
-    // Udregning af checksum
-    uint8_t checksumValue = calculateChecksum(cmdField, len, data);
-
-    // Send pakken byte for byte
-    writePhysicalBytePi(startByte);
-    writePhysicalBytePi(cmdField);   // Indikerer system og handling
-    writePhysicalBytePi(len);        // Antallet af databytes
+    const uint8_t cmdField = (system & 0xF0) | (subCmd & 0x0F);
+    std::array<uint8_t, MAX_DATA_LENGTH + 4> packet{};
+    packet[0] = START_BYTE;
+    packet[1] = cmdField;
+    packet[2] = len;
     for (uint8_t i = 0; i < len; i++) {
-        writePhysicalBytePi(data[i]);
+        packet[3 + i] = data[i];
     }
-    writePhysicalBytePi(checksumValue);   // Fejltjek
+    packet[3 + len] = calculateChecksum(cmdField, len, data);
+    return writeBytesUnlocked(packet.data(), static_cast<size_t>(len) + 4);
+}
+
+bool IF_raspberry::sendDataPi(
+    uint8_t system, uint8_t subCmd, const uint8_t* data, uint8_t len) {
+    std::lock_guard<std::mutex> lock(writeMutex_);
+    return writePacketUnlocked(system, subCmd, data, len);
+}
+
+IF_raspberry::CommandResult IF_raspberry::sendCommandPi(
+    uint8_t system, uint8_t subCmd, std::chrono::milliseconds timeout) {
+    std::lock_guard<std::mutex> commandLock(commandMutex_);
+
+    const uint16_t commandId = nextCommandId_++;
+    const uint8_t command = (system & 0xF0) | (subCmd & 0x0F);
+    const uint8_t idBytes[] = {
+        static_cast<uint8_t>(commandId >> 8),
+        static_cast<uint8_t>(commandId & 0xFF)
+    };
+    const uint16_t crc = calculateCrc16(command, idBytes, sizeof(idBytes));
+    const uint8_t payload[] = {
+        idBytes[0], idBytes[1],
+        static_cast<uint8_t>(crc >> 8),
+        static_cast<uint8_t>(crc & 0xFF)
+    };
+
+    {
+        std::lock_guard<std::mutex> ackLock(ackMutex_);
+        pendingCommandId_ = commandId;
+        pendingAckReceived_ = false;
+        pendingAckAccepted_ = false;
+    }
+
+    {
+        std::lock_guard<std::mutex> writeLock(writeMutex_);
+        if (!writePacketUnlocked(system, subCmd, payload, sizeof(payload))) {
+            return CommandResult::WriteFailed;
+        }
+    }
+
+    std::unique_lock<std::mutex> ackLock(ackMutex_);
+    const bool received = ackCondition_.wait_for(
+        ackLock, timeout, [this] { return pendingAckReceived_; });
+    if (!received) {
+        return CommandResult::Unconfirmed;
+    }
+    return pendingAckAccepted_
+        ? CommandResult::Acknowledged
+        : CommandResult::Rejected;
 }
 
 // Modtager og behandler en pakke fra ATmega
 bool IF_raspberry::receiveDataPi(Packet &out) {
-    uint8_t startByte;
-    uint8_t cmdField;
-    uint8_t len;
-
-    // Kasser bytes indtil startbyten (0xAA) findes. Det får os i takt igen
-    // efter støj eller en afbrudt pakke. Ved timeout (ingen data) returnerer vi stille.
-    do {
-        if (!readPhysicalByte(startByte)) {
-            //TIL TEST//
-            //std::cout << "Ventede på startbyte (timeout)..." << std::endl;
-            return false; // Timeout, ingen data modtaget
+    uint8_t byte = 0;
+    while (readPhysicalByte(byte)) {
+        const auto now = std::chrono::steady_clock::now();
+        if (receiveState_ != ReceiveState::WaitingForStart &&
+            now - lastReceiveByte_ > std::chrono::milliseconds(50)) {
+            resetReceiveState();
         }
-        printf("[%02X] ", startByte); //TIL TEST
-        fflush(stdout);
-    } while (startByte != START_BYTE);
+        lastReceiveByte_ = now;
 
-    // Læs CMD-felt (anden byte)
-    if (!readPhysicalByte(cmdField)) {
-        std::cerr << "Failed to read command field" << std::endl;
-        return false; // Timeout, ingen data modtaget
-    }
-
-    // Læs længde (tredje byte)
-    if (!readPhysicalByte(len)) {
-        std::cerr << "Failed to read packet length" << std::endl;
-        return false; // Timeout, ingen data modtaget
-    }
-
-    // Beskyt mod buffer overflow
-    if (len > MAX_DATA_LENGTH) {
-        std::cerr << "Invalid packet length!" << std::endl;
-        return false; // Fejl, pakke for lang
-    }
-
-    uint8_t data[MAX_DATA_LENGTH];
-
-    // Læs payload
-    for (uint8_t i = 0; i < len; i++) {
-        if (!readPhysicalByte(data[i])) {
-            std::cerr << "Failed to read payload data" << std::endl;
-            return false; // Timeout, ingen data modtaget
+        switch (receiveState_) {
+        case ReceiveState::WaitingForStart:
+            if (byte == START_BYTE) {
+                receiveState_ = ReceiveState::Command;
+            }
+            break;
+        case ReceiveState::Command:
+            receiveCommand_ = byte;
+            receiveState_ = ReceiveState::Length;
+            break;
+        case ReceiveState::Length:
+            if (byte > MAX_DATA_LENGTH) {
+                resetReceiveState();
+                if (byte == START_BYTE) {
+                    receiveState_ = ReceiveState::Command;
+                }
+                break;
+            }
+            receiveLength_ = byte;
+            receiveIndex_ = 0;
+            receiveState_ = receiveLength_ == 0
+                ? ReceiveState::Checksum
+                : ReceiveState::Payload;
+            break;
+        case ReceiveState::Payload:
+            receivePayload_[receiveIndex_++] = byte;
+            if (receiveIndex_ == receiveLength_) {
+                receiveState_ = ReceiveState::Checksum;
+            }
+            break;
+        case ReceiveState::Checksum:
+            if (byte == calculateChecksum(
+                    receiveCommand_, receiveLength_, receivePayload_.data())) {
+                out.system = receiveCommand_ & 0xF0;
+                out.subCmd = receiveCommand_ & 0x0F;
+                out.len = receiveLength_;
+                for (uint8_t i = 0; i < receiveLength_; ++i) {
+                    out.data[i] = receivePayload_[i];
+                }
+                resetReceiveState();
+                return true;
+            }
+            std::cerr << "UART checksum error" << std::endl;
+            resetReceiveState();
+            if (byte == START_BYTE) {
+                receiveState_ = ReceiveState::Command;
+            }
+            break;
         }
     }
+    return false;
+}
 
-    uint8_t receivedChecksum;
-
-    // Læs checksum
-    if (!readPhysicalByte(receivedChecksum)) {
-        std::cerr << "Failed to read checksum" << std::endl;
-        return false; // Timeout, ingen data modtaget
-    }
-
-    // Beregn og valider checksum
-    uint8_t calculatedChecksum = calculateChecksum(cmdField, len, data);
-    if (receivedChecksum != calculatedChecksum) {
-        std::cerr << "Checksum error!" << std::endl;
-        return false; // Fejl, checksum mismatch
-    }
-
-    out.system = cmdField & 0xF0;
-    out.subCmd = cmdField & 0x0F;
-    out.len    = len;
-    for (uint8_t i = 0; i < len; i++) {
-        out.data[i] = data[i];
-    }
-    return true;
+void IF_raspberry::resetReceiveState() {
+    receiveState_ = ReceiveState::WaitingForStart;
+    receiveLength_ = 0;
+    receiveIndex_ = 0;
 }
 
 void IF_raspberry::handlePacket(const Packet &p) {
@@ -243,43 +327,131 @@ void IF_raspberry::handlePacket(const Packet &p) {
                     if (action == JunctionAction::RouteFinished) {
                         routeQueue_.setQueueTerminal(
                             "Route finished; waiting for a new route");
-                        sendDataPi(SYS_STATE, SUB_ROUTE_FINISHED, &requestId, 1);
+                        const uint16_t responseCrc = calculateCrc16(
+                            static_cast<uint8_t>(SYS_STATE | SUB_ROUTE_FINISHED),
+                            &requestId, 1);
+                        const uint8_t response[] = {
+                            requestId,
+                            static_cast<uint8_t>(responseCrc >> 8),
+                            static_cast<uint8_t>(responseCrc & 0xFF)
+                        };
+                        sendDataPi(
+                            SYS_STATE, SUB_ROUTE_FINISHED,
+                            response, sizeof(response));
                     }
                     else {
                         const uint8_t response[] = {
                             requestId,
                             static_cast<uint8_t>(action == JunctionAction::PickUp)
                         };
+                        const uint16_t responseCrc = calculateCrc16(
+                            static_cast<uint8_t>(SYS_STATE | SUB_JUNCTION_RESPONSE),
+                            response, sizeof(response));
+                        const uint8_t responseWithCrc[] = {
+                            response[0], response[1],
+                            static_cast<uint8_t>(responseCrc >> 8),
+                            static_cast<uint8_t>(responseCrc & 0xFF)
+                        };
                         routeQueue_.setQueueTerminal(
                             std::string("Pickup at junction: ") +
                             (response[1] != 0 ? "yes" : "no"));
-                        sendDataPi(SYS_STATE, SUB_JUNCTION_RESPONSE, response, sizeof(response));
+                        sendDataPi(
+                            SYS_STATE, SUB_JUNCTION_RESPONSE,
+                            responseWithCrc, sizeof(responseWithCrc));
                     }
                 }
 
                 if (p.subCmd == SUB_PICKUP_REQUEST) {
-                    const std::string rfid = rfidToString(p.data, p.len);
-                    if (p.len != 7) {
+                    const bool correlated = p.len == 11;
+                    if (!correlated && p.len != MAX_RFID_UID_LENGTH) {
                         std::cerr << "RFID UID must contain 7 bytes" << std::endl;
                         const uint8_t response = 0;
                         sendDataPi(SYS_STATE, SUB_RFID_RESPONSE, &response, 1);
                         break;
                     }
 
+                    uint16_t requestId = 0;
+                    const uint8_t* uid = p.data;
+                    if (correlated) {
+                        requestId =
+                            (static_cast<uint16_t>(p.data[0]) << 8) | p.data[1];
+                        uid = &p.data[2];
+                        const uint16_t expectedCrc = calculateCrc16(
+                            static_cast<uint8_t>(SYS_STATE | SUB_PICKUP_REQUEST), p.data, 9);
+                        const uint16_t receivedCrc =
+                            (static_cast<uint16_t>(p.data[9]) << 8) | p.data[10];
+                        if (expectedCrc != receivedCrc) {
+                            std::cerr << "RFID request CRC error" << std::endl;
+                            const uint8_t response[] = {
+                                static_cast<uint8_t>(requestId >> 8),
+                                static_cast<uint8_t>(requestId & 0xFF),
+                                0
+                            };
+                            const uint16_t responseCrc = calculateCrc16(
+                                static_cast<uint8_t>(SYS_STATE | SUB_RFID_RESPONSE),
+                                response, sizeof(response));
+                            const uint8_t responseWithCrc[] = {
+                                response[0], response[1], response[2],
+                                static_cast<uint8_t>(responseCrc >> 8),
+                                static_cast<uint8_t>(responseCrc & 0xFF)
+                            };
+                            sendDataPi(
+                                SYS_STATE, SUB_RFID_RESPONSE,
+                                responseWithCrc, sizeof(responseWithCrc));
+                            break;
+                        }
+                    }
+
+                    const std::string rfid = rfidToString(uid, MAX_RFID_UID_LENGTH);
                     const int junction = routeQueue_.getJunction();
                     const bool accepted =
                         junction > 0 && rfidSystem_.validateRFID(rfid, junction);
-                    const uint8_t response = accepted ? 1 : 0;
 
                     std::cout << "RFID: " << rfid << std::endl;
                     routeQueue_.setQueueTerminal(
                         std::string("RFID: ") + rfid + (accepted ? " accepted" : " rejected"));
-                    sendDataPi(SYS_STATE, SUB_RFID_RESPONSE, &response, 1);
+                    if (correlated) {
+                        const uint8_t response[] = {
+                            static_cast<uint8_t>(requestId >> 8),
+                            static_cast<uint8_t>(requestId & 0xFF),
+                            static_cast<uint8_t>(accepted)
+                        };
+                        const uint16_t responseCrc = calculateCrc16(
+                            static_cast<uint8_t>(SYS_STATE | SUB_RFID_RESPONSE),
+                            response, sizeof(response));
+                        const uint8_t responseWithCrc[] = {
+                            response[0], response[1], response[2],
+                            static_cast<uint8_t>(responseCrc >> 8),
+                            static_cast<uint8_t>(responseCrc & 0xFF)
+                        };
+                        sendDataPi(
+                            SYS_STATE, SUB_RFID_RESPONSE,
+                            responseWithCrc, sizeof(responseWithCrc));
+                    } else {
+                        const uint8_t response = accepted ? 1 : 0;
+                        sendDataPi(SYS_STATE, SUB_RFID_RESPONSE, &response, 1);
+                    }
                 }
             break;
 
         case SYS_SYSTEM:
-            if (p.subCmd == SUB_STATUS && p.len >= 1) {
+            if (p.subCmd == SUB_ACK && p.len == 5) {
+                const uint16_t commandId =
+                    (static_cast<uint16_t>(p.data[0]) << 8) | p.data[1];
+                const uint8_t command = static_cast<uint8_t>(SYS_SYSTEM | SUB_ACK);
+                const uint16_t expectedCrc = calculateCrc16(command, p.data, 3);
+                const uint16_t receivedCrc =
+                    (static_cast<uint16_t>(p.data[3]) << 8) | p.data[4];
+
+                if (expectedCrc == receivedCrc) {
+                    std::lock_guard<std::mutex> lock(ackMutex_);
+                    if (commandId == pendingCommandId_) {
+                        pendingAckAccepted_ = p.data[2] != 0;
+                        pendingAckReceived_ = true;
+                        ackCondition_.notify_all();
+                    }
+                }
+            } else if (p.subCmd == SUB_STATUS && p.len >= 1) {
                 // STATUS LOG
 
                 std::cout << "Status: " << (int)p.data[0] << std::endl;

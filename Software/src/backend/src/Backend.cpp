@@ -42,10 +42,25 @@ auto Backend::createCommandHandler(const std::string& actionName)
     return [actionName,this](auto req, auto)
     {
         std::cout << actionName << std::endl;
-        std::cout << req->body() << std::endl;
-        if (!this->readJson(req->body())) {
+        const auto result = this->readJson(req->body());
+        if (result == IF_raspberry::CommandResult::Invalid) {
             auto response = req->create_response(restinio::status_bad_request());
             response.set_body("Invalid command or payload");
+            return response.done();
+        }
+        if (result == IF_raspberry::CommandResult::WriteFailed) {
+            auto response = req->create_response(restinio::status_service_unavailable());
+            response.set_body("UART write failed");
+            return response.done();
+        }
+        if (result == IF_raspberry::CommandResult::Rejected) {
+            auto response = req->create_response(restinio::status_conflict());
+            response.set_body("ATmega rejected the command");
+            return response.done();
+        }
+        if (result == IF_raspberry::CommandResult::Unconfirmed) {
+            auto response = req->create_response(restinio::status_accepted());
+            response.set_body("Command sent; acknowledgement not received");
             return response.done();
         }
 
@@ -55,57 +70,73 @@ auto Backend::createCommandHandler(const std::string& actionName)
     };
 }
 
-bool Backend::readJson(const std::string& body)
+IF_raspberry::CommandResult Backend::readJson(const std::string& body)
 {
     rapidjson::Document doc;
     doc.Parse(body.c_str());
 
     if (!doc.IsObject() || !doc.HasMember("command") || !doc["command"].IsString())
-        return false;
+        return IF_raspberry::CommandResult::Invalid;
 
     std::string command = doc["command"].GetString();
     if (command== "Manuel_on"){
-        atmega_.sendDataPi(SYS_STATE, SUB_MANUEL_STATE, nullptr, 0);
-        return true;
+        return atmega_.sendCommandPi(SYS_STATE, SUB_MANUEL_STATE);
     }
     if (command == "Manuel_off"){
-        atmega_.sendDataPi(SYS_STATE, SUB_AUTOMATIC_STATE, nullptr, 0);
-        return true;
+        return atmega_.sendCommandPi(SYS_STATE, SUB_AUTOMATIC_STATE);
     }
     if (command == "stop") {
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_stop, nullptr, 0);
-        return true;
+        return atmega_.sendCommandPi(SYS_MANUEL_DRIVE, SUB_stop);
     }
     if (command == "forward_right") {
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_forward_right, nullptr, 0);
-        return true;
+        return atmega_.sendCommandPi(SYS_MANUEL_DRIVE, SUB_forward_right);
     }
     if (command == "forward_left") {
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_forward_left, nullptr, 0);
-        return true;
+        return atmega_.sendCommandPi(SYS_MANUEL_DRIVE, SUB_forward_left);
     }
     if (command == "backward_right") {
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_backward_right, nullptr, 0);
-        return true;
+        return atmega_.sendCommandPi(SYS_MANUEL_DRIVE, SUB_backward_right);
     }
     if (command == "backward_left") {
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_backward_left, nullptr, 0);
-        return true;
+        return atmega_.sendCommandPi(SYS_MANUEL_DRIVE, SUB_backward_left);
     }
     if (command == "forward") {
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_forward, nullptr, 0);
-        return true;
+        return atmega_.sendCommandPi(SYS_MANUEL_DRIVE, SUB_forward);
     }
     if (command == "backward") {
-        atmega_.sendDataPi(SYS_MANUEL_DRIVE, SUB_backward, nullptr, 0);
-        return true;
+        return atmega_.sendCommandPi(SYS_MANUEL_DRIVE, SUB_backward);
+    }
+    if (command == "Lukarmene") {
+        queue_.setQueueTerminal("Lukker armen");
+        notifyDataAvailable();
+        return atmega_.sendCommandPi(SYS_MANUEL_ARM, SUB_ARM_GRIB);
+    }
+    if (command == "Oopenarmene") {
+        queue_.setQueueTerminal("Aabner armen");
+        notifyDataAvailable();
+        return atmega_.sendCommandPi(SYS_MANUEL_ARM, SUB_ARM_REALESE);
+    }
+    if (command == "RotationP") {
+        queue_.setQueueTerminal("Rotere armen op");
+        notifyDataAvailable();
+        return atmega_.sendCommandPi(SYS_MANUEL_ARM, SUB_ARM_UP);
+    }
+    if (command == "RotationN") {
+        queue_.setQueueTerminal("Rotere armen ned");
+        notifyDataAvailable();
+        return atmega_.sendCommandPi(SYS_MANUEL_ARM, SUB_ARM_DOWN);
+    }
+    if (command == "rystContainer") {
+        queue_.setQueueTerminal("Ryster container");
+        notifyDataAvailable();
+        return atmega_.sendCommandPi(SYS_MANUEL_ARM, SUB_ARM_SHAKE);
     }
     if (command == "sendRoute")
     {
         if (!doc.HasMember("houses") || !doc["houses"].IsArray() ||
             doc["houses"].Size() != D_Route::HOUSE_COUNT)
         {
-            return false;
+            return IF_raspberry::CommandResult::Invalid;
         }
 
         D_Route::PickupPlan houses{};
@@ -114,17 +145,16 @@ bool Backend::readJson(const std::string& body)
             const auto& house = doc["houses"][i];
             if (!house.IsInt() || (house.GetInt() != 0 && house.GetInt() != 1))
             {
-                return false;
+                return IF_raspberry::CommandResult::Invalid;
             }
             houses[i] = house.GetInt() == 1;
         }
 
         queue_.setQueueRute(D_Route(houses));
-        atmega_.sendDataPi(SYS_STATE, SUB_READY_TO_DRIVE, nullptr, 0);
-        return true;
+        return atmega_.sendCommandPi(SYS_STATE, SUB_READY_TO_DRIVE);
     }
 
-    return false;
+    return IF_raspberry::CommandResult::Invalid;
 }
 
 
@@ -246,63 +276,10 @@ std::unique_ptr<router_t> Backend::createRouter()
 
     router->http_get("/sendData", createSensorDataHandler());
 
-    router->http_post("/Lukarm",
-        [this](auto req, auto)
-    {
-        queue_.setQueueTerminal("Lukker armen");
-        notifyDataAvailable();
-        atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_GRIB, nullptr, 0);
-        auto response = req->create_response();
-        response.set_body("OK");
-        return response.done();
-    }
-);
-
-    router->http_post("/Aabenarm",        
-        [this](auto req, auto)
-    {
-        queue_.setQueueTerminal("Åbner armen");
-        notifyDataAvailable();
-        atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_REALESE, nullptr, 0); 
-
-        // Jannick funktion
-
-        auto response = req->create_response();
-        response.set_body("OK");
-        return response.done();
-    }
-);
-
-    router->http_post("/PositivRotation",         
-        [this](auto req, auto)
-    {
-        queue_.setQueueTerminal("Rotere armen op");
-        notifyDataAvailable();
-        atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_UP, nullptr, 0);
-
-        // Jannick funktion
-
-        auto response = req->create_response();
-        response.set_body("OK");
-        return response.done();
-    }
-);
-
-    router->http_post("/NegativRotation", 
-            
-        [this](auto req, auto)
-    {
-        queue_.setQueueTerminal("Rotere armen ned");
-        notifyDataAvailable();
-        atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_DOWN, nullptr, 0);
-
-        // Jannick funktion
-
-        auto response = req->create_response();
-        response.set_body("OK");
-        return response.done();
-    }
-);
+    router->http_post("/Lukarm", createCommandHandler("Arm grip"));
+    router->http_post("/Aabenarm", createCommandHandler("Arm release"));
+    router->http_post("/PositivRotation", createCommandHandler("Arm up"));
+    router->http_post("/NegativRotation", createCommandHandler("Arm down"));
 
     router->http_post("/ClearTerminal", 
             
@@ -317,20 +294,7 @@ std::unique_ptr<router_t> Backend::createRouter()
     }
 );
 
- router->http_post("/rystcontainer",         
-        [this](auto req, auto)
-    {
-        queue_.setQueueTerminal("🕺🕺🕺 shake it baby 🕺🕺🕺");
-        notifyDataAvailable();
-        atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_SHAKE, nullptr, 0);
-
-        // Jannick funktion
-
-        auto response = req->create_response();
-        response.set_body("OK");
-        return response.done();
-    }
- );
+ router->http_post("/rystcontainer", createCommandHandler("Arm shake"));
 
 router->http_post("/manuelbtn", createCommandHandler("Manuel Button"));
 

@@ -356,6 +356,8 @@ void Backend::httpThread(Backend& backend, D_queue& queue)
    while (true)
    {
       httpCV.wait(lock, [] { return available_data; });
+      available_data = false;
+      lock.unlock();
 
       while (!queue.emptyQueuedata() || !queue.emptyQueueTerminal())
       {
@@ -371,6 +373,6 @@ void Backend::httpThread(Backend& backend, D_queue& queue)
          }
       }
 
-      available_data = false;
+      lock.lock();
    }
 }

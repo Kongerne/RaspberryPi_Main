@@ -352,9 +352,11 @@ void IF_raspberry::handlePacket(const Packet &p) {
                             static_cast<uint8_t>(responseCrc >> 8),
                             static_cast<uint8_t>(responseCrc & 0xFF)
                         };
+                        const int junction = routeQueue_.getJunction();
                         routeQueue_.setQueueTerminal(
                             std::string("Pickup at junction: ") +
-                            (response[1] != 0 ? "yes" : "no"));
+                            (response[1] != 0 ? "yes" : "no")
+                            + " (" + std::to_string(junction) + ")");
                         sendDataPi(
                             SYS_STATE, SUB_JUNCTION_RESPONSE,
                             responseWithCrc, sizeof(responseWithCrc));

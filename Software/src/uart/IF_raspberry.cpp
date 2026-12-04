@@ -487,7 +487,7 @@ void IF_raspberry::handlePacket(const Packet &p) {
                     const bool accepted =
                         junction > 0 && rfidSystem_.validateRFID(rfid, junction);
 
-                    std::cout << "RFID: " << rfid << std::endl;
+                    //std::cout << "RFID: " << rfid << std::endl;
                     routeQueue_.setQueueTerminal(
                         std::string("RFID: ") + rfid + (accepted ? " accepted" : " rejected"));
                     if (correlated) {
@@ -549,7 +549,7 @@ void IF_raspberry::handlePacket(const Packet &p) {
             } else if (p.subCmd == SUB_STATUS && p.len >= 1) {
                 // STATUS LOG
 
-                std::cout << "Status: " << (int)p.data[0] << std::endl;
+                //std::cout << "Status: " << (int)p.data[0] << std::endl;
                 routeQueue_.setQueueTerminal("Status: " + std::to_string((int)p.data[0]));
 
 
@@ -561,8 +561,8 @@ void IF_raspberry::handlePacket(const Packet &p) {
                 p.len
             );
 
-            std::cout << str;
-            std::cout.flush();
+            //std::cout << str;
+            //std::cout.flush();
 
             routeQueue_.setQueueTerminal(str);
         }

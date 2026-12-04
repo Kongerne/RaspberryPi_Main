@@ -348,12 +348,23 @@ void IF_raspberry::handlePacket(const Packet &p) {
 
                 const std::string rfid = rfidToString(&p.data[3], p.len - 3);
 
-                std::cout << "UL: " << cm << " cm" << std::endl;
                 if (!rfid.empty()) {
-                std::cout << "RFID: " << rfid << std::endl;
-                routeQueue_.setQueueTerminal("RFID: " + rfid);
+                    routeQueue_.setQueueTerminal("RFID: " + rfid);
                 }
-                if (routeQueue_.setQueueData(rfid, ir, cm))
+                const auto queueUpdateStarted = std::chrono::steady_clock::now();
+                const bool replaced = routeQueue_.setQueueData(rfid, ir, cm);
+                const auto queueUpdateDuration =
+                    std::chrono::steady_clock::now() - queueUpdateStarted;
+                if (queueUpdateDuration > std::chrono::milliseconds(250))
+                {
+                    RuntimeLog::warning(
+                        "queue",
+                        "setQueueData blocked duration_ms=" +
+                            std::to_string(
+                                std::chrono::duration_cast<std::chrono::milliseconds>(
+                                    queueUpdateDuration).count()));
+                }
+                if (replaced)
                 {
                     RuntimeLog::warning(
                         "queue",

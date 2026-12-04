@@ -30,13 +30,47 @@ int main()
     std::thread httpThread(&Backend::httpThread, std::ref(backend), std::ref(queue));
     RuntimeLog::info("startup", "UART event loop started");
     auto nextHeartbeat = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    constexpr auto slowOperationThreshold = std::chrono::milliseconds(250);
     Packet packet{};
     while (true)
     {
-        if (atmega.receiveDataPi(packet))
+        auto operationStarted = std::chrono::steady_clock::now();
+        const bool received = atmega.receiveDataPi(packet);
+        auto operationDuration = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - operationStarted);
+        if (operationDuration > slowOperationThreshold)
         {
+            RuntimeLog::warning(
+                "main",
+                "UART receiveDataPi blocked duration_ms=" +
+                    std::to_string(operationDuration.count()));
+        }
+
+        if (received)
+        {
+            operationStarted = std::chrono::steady_clock::now();
             atmega.handlePacket(packet);
+            operationDuration = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - operationStarted);
+            if (operationDuration > slowOperationThreshold)
+            {
+                RuntimeLog::warning(
+                    "main",
+                    "handlePacket blocked duration_ms=" +
+                        std::to_string(operationDuration.count()));
+            }
+
+            operationStarted = std::chrono::steady_clock::now();
             backend.notifyDataAvailable();
+            operationDuration = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - operationStarted);
+            if (operationDuration > slowOperationThreshold)
+            {
+                RuntimeLog::warning(
+                    "main",
+                    "notifyDataAvailable blocked duration_ms=" +
+                        std::to_string(operationDuration.count()));
+            }
         }
 
         const auto now = std::chrono::steady_clock::now();

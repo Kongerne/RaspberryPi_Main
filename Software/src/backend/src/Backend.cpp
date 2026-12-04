@@ -63,6 +63,7 @@ auto Backend::createCommandHandler(const std::string& actionName)
     return [actionName,this](auto req, auto)
     {
         std::cout << actionName << std::endl;
+        RuntimeLog::info("http", actionName + " started");
         const auto started = std::chrono::steady_clock::now();
         const auto result = this->readJson(req->body());
         const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -237,6 +238,7 @@ auto Backend::createSensorDataHandler()
 {
     return [this](auto req, auto)
     {
+        RuntimeLog::info("http", "GET /sensorData started");
         const auto started = std::chrono::steady_clock::now();
         std::string responseBody;
         {
@@ -394,12 +396,21 @@ void Backend::setTerminal(const std::string Linje){
 
 void Backend::notifyDataAvailable()
 {
+    const auto started = std::chrono::steady_clock::now();
     {
         std::lock_guard<std::mutex> lock(httpMutex);
         available_data = true;
     }
 
     httpCV.notify_one();
+    const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - started).count();
+    if (duration > 250)
+    {
+        RuntimeLog::warning(
+            "queue",
+            "notifyDataAvailable lock wait duration_ms=" + std::to_string(duration));
+    }
 }
 
 void Backend::httpThread(Backend& backend, D_queue& queue)
@@ -411,6 +422,7 @@ void Backend::httpThread(Backend& backend, D_queue& queue)
       httpCV.wait(lock, [] { return available_data; });
       available_data = false;
       lock.unlock();
+      const auto batchStarted = std::chrono::steady_clock::now();
 
       while (!queue.emptyQueuedata() || !queue.emptyQueueTerminal())
       {
@@ -424,6 +436,17 @@ void Backend::httpThread(Backend& backend, D_queue& queue)
             const auto line = queue.getQueueTerminal();
             backend.setTerminal(line);
          }
+      }
+
+      const auto duration = std::chrono::steady_clock::now() - batchStarted;
+      if (duration > std::chrono::milliseconds(250))
+      {
+          RuntimeLog::warning(
+              "queue",
+              "HTTP data-forwarding batch duration_ms=" +
+                  std::to_string(
+                      std::chrono::duration_cast<std::chrono::milliseconds>(
+                          duration).count()));
       }
 
       lock.lock();

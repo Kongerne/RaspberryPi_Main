@@ -80,7 +80,7 @@ enum SubCmd : uint8_t {
     SUB_ARM_DOWN         = 0x02,
     SUB_ARM_GRIB         = 0x03,
     SUB_ARM_REALESE      = 0x04,
-    SUB_ARM_SHAKE        = 0x05,
+            = 0x05,
 
     // SYS_SYSTEM
     SUB_STATUS            = 0x01,    // eksisterende: data[0] = CollectionStatus'

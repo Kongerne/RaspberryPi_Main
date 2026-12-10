@@ -251,7 +251,7 @@ std::unique_ptr<router_t> Backend::createRouter()
     {
         queue_.setQueueTerminal("Lukker armen");
         notifyDataAvailable();
-        atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_GRIB, nullptr, 0);
+        atmega_.sendDataPi(SYS_MANUEL_ARM, , nullptr, 0);
         auto response = req->create_response();
         response.set_body("OK");
         return response.done();
@@ -263,7 +263,7 @@ std::unique_ptr<router_t> Backend::createRouter()
     {
         queue_.setQueueTerminal("Åbner armen");
         notifyDataAvailable();
-        atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_REALESE, nullptr, 0); 
+        atmega_.sendDataPi(SYS_MANUEL_ARM, , nullptr, 0); 
 
         // Jannick funktion
 
@@ -320,7 +320,7 @@ std::unique_ptr<router_t> Backend::createRouter()
  router->http_post("/rystcontainer",         
         [this](auto req, auto)
     {
-        queue_.setQueueTerminal("🕺🕺🕺 shake it baby 🕺🕺🕺");
+        queue_.setQueueTerminal("Ryster Armen");
         notifyDataAvailable();
         atmega_.sendDataPi(SYS_MANUEL_ARM, SUB_ARM_SHAKE, nullptr, 0);
 

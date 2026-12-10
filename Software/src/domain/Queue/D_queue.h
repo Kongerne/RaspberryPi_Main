@@ -79,7 +79,6 @@ public:
     JunctionAction junctionActionForRequest(std::uint8_t requestId)
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        // A retransmission must reuse its answer without advancing the route again.
         if (hasLastJunctionRequest_ && requestId == lastJunctionRequestId_)
         {
             return lastJunctionAction_;
